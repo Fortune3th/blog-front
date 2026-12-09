@@ -543,7 +543,7 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
   // Real 3D Tilted Binary Orbit for Charon (with front/back occlusion behind Pluto!)
   const drawCharon = (data, dt, dim) => {
     if (currentMode !== 'home') return
-    if (dt > 0) charonAngle += 0.00016 * dt * (1 + excited * 1.5)
+    if (dt > 0) charonAngle += 0.000095 * dt * (1 + excited * 0.35)
     const ang = charonAngle
     const orbitR = or * 1.95
     const eu = Math.cos(ang) * orbitR
@@ -551,8 +551,8 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
     // Tilted 3D binary plane
     const cosO = Math.cos(-0.42)
     const sinO = Math.sin(-0.42)
-    const cx = ox + eu * cosO - ev * sinO + camX * 22 * scale
-    const cy = oy + eu * sinO + ev * cosO + camY * 18 * scale
+    const cx = ox + eu * cosO - ev * sinO + camX * 6 * scale
+    const cy = oy + eu * sinO + ev * cosO + camY * 5 * scale
     const inFront = Math.sin(ang) >= 0
     // Perspective size breathing as Charon swings closer/farther in 3D!
     const cr = Math.round((11 + Math.sin(ang) * 3.2) * scale)
