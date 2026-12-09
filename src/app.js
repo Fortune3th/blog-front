@@ -1,4 +1,4 @@
-import { mountLuxuryBlog } from '../../shared/blog-shell.js'
+import { mountLuxuryBlog } from './blog-shell.js'
 import { createBlackHolePlateScene } from './blackhole-engine.js'
 
 const ESSAYS = [

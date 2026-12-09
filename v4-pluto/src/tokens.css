@@ -1,9 +1,0 @@
-/* V4 · PLUTO — Monochrome Frost & Whisper Nitrogen Ice-Blue */
-:root {
-  --accent: #a4c8ea;
-  --accent-dim: rgba(164, 200, 234, 0.14);
-}
-html[data-theme='light'] {
-  --accent: #2c527a;
-  --accent-dim: rgba(44, 82, 122, 0.1);
-}
