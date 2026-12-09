@@ -1,21 +1,21 @@
 // ============================================================================
 // Ultra-Fine Hairline Cosmic Particle Cursor (3 Live Morphing Shapes)
-//   1. 'star'    ✦  Needle-thin 4-point celestial star (0.85px Retina grains)
-//   2. 'reticle' ⌖  Single-strand observatory reticle + hairline cardinal ticks
+//   1. 'droplet' ◈  Three-Body Strong-Interaction Droplet (velocity-aligned
+//                   mirror teardrop with sharp needle tail & faint blue tail glow)
+//   2. 'star'    ✦  Needle-thin 4-point celestial star
 //   3. 'binary'  ◌  Pinpoint primary star + slender orbiting companion & dust
 // ============================================================================
 
 const PARTICLE_COUNT = 128
 const TRAIL_MS = 145
-const STORAGE_KEY = 'shiyun-cursor-shape'
+const STORAGE_KEY = 'shiyun-cursor-shape-v2'
 
 export const CURSOR_SHAPES = [
+  { id: 'droplet', glyph: '◈', label: '三体水滴' },
   { id: 'star', glyph: '✦', label: '四芒星' },
-  { id: 'reticle', glyph: '⌖', label: '天文准星' },
   { id: 'binary', glyph: '◌', label: '星轨双星' },
 ]
 
-// Compact 5-point pinpoint anchor (razor-sharp hotspot without a fat center blob)
 const ANCHOR_OFFSETS = [
   [0, 0],
   [0.85, 0],
@@ -31,13 +31,64 @@ function hash(v) {
   return ((t ^ (t >>> 16)) >>> 0) / 4294967296
 }
 
-// 1. Needle-Thin 4-Point Celestial Star ✦ (slender tapered arms, pinpoint core)
+// 1. Three-Body Strong-Interaction Droplet ◈
+// Local coords: nose dome at (0, 0), sleek mirror body & razor needle tail along -X!
+function buildDropletOrigins() {
+  const out = []
+  // 5 pinpoint nose-lock anchor grains right at the leading edge
+  for (let i = 0; i < ANCHOR_OFFSETS.length; i++) {
+    out.push({ x: ANCHOR_OFFSETS[i][0] * 0.7 - 1.2, y: ANCHOR_OFFSETS[i][1] * 0.7, r: 0.04, zone: 'nose' })
+  }
+
+  const L = 19.5 // sleek aerodynamic length
+  const widthAt = (u) => {
+    // Classic smooth teardrop profile: round parabolic dome at u=0, razor needle at u=1
+    return 4.55 * Math.sqrt(Math.max(0, u)) * Math.pow(Math.max(0, 1 - u), 1.48) * 1.95
+  }
+
+  // Crisp mirror-chrome upper & lower boundary contour (56 grains)
+  const rimPairs = 28
+  for (let k = 0; k < rimPairs; k++) {
+    const u = Math.pow((k + 0.5) / rimPairs, 1.05)
+    const x = -u * L
+    const hw = widthAt(u)
+    out.push({ x, y: -hw, r: u, zone: u > 0.76 ? 'tail' : 'rim' })
+    out.push({ x, y: hw, r: u, zone: u > 0.76 ? 'tail' : 'rim' })
+  }
+
+  // Curved mirror specular highlight streak along upper-flank (24 grains — liquid mercury feel!)
+  for (let k = 0; k < 24; k++) {
+    const u = 0.08 + (k / 24) * 0.62
+    const x = -u * L
+    const hw = widthAt(u)
+    out.push({ x, y: -hw * 0.42 + (hash(k * 7) - 0.5) * 0.45, r: u * 0.85, zone: 'specular' })
+  }
+
+  // Subtle metallic interior body stipple + faint blue tail-propulsion halo
+  const remaining = PARTICLE_COUNT - out.length
+  for (let i = 0; i < remaining; i++) {
+    if (i < 16) {
+      // Faint blue strong-interaction halo right around the razor needle tail!
+      const u = 0.82 + hash(i * 19 + 1) * 0.34
+      const spread = (hash(i * 19 + 2) - 0.5) * (u > 1 ? 2.4 : 1.6)
+      out.push({ x: -u * L, y: spread, r: Math.min(1, u), zone: 'propulsion' })
+    } else {
+      // Delicate interior chrome shading
+      const u = 0.06 + Math.pow(hash(i * 13 + 3), 0.9) * 0.74
+      const hw = widthAt(u)
+      const y = (hash(i * 13 + 4) * 2 - 1) * hw * 0.82
+      out.push({ x: -u * L, y, r: u, zone: 'body' })
+    }
+  }
+  return out
+}
+
+// 2. Needle-Thin 4-Point Celestial Star ✦
 function buildStarOrigins() {
   const out = []
   for (let i = 0; i < ANCHOR_OFFSETS.length; i++) {
     out.push({ x: ANCHOR_OFFSETS[i][0], y: ANCHOR_OFFSETS[i][1], r: 0.04 })
   }
-  // 4 razor-thin tapered star spikes + delicate inner diamond waist
   const armPoints = 22
   const dirs = [
     [1, 0],
@@ -52,13 +103,11 @@ function buildStarOrigins() {
     for (let s = 1; s <= armPoints; s++) {
       const t = s / armPoints
       const dist = 1.4 + Math.pow(t, 1.12) * 12.6
-      // Ultra-slender taper: widest ~1.1px near center, 0px needle tip at end
       const halfWidth = Math.pow(1 - t, 2.2) * 1.35
       const side = (hash(d * 100 + s * 7) - 0.5) * 2 * halfWidth
       out.push({ x: dx * dist + px * side, y: dy * dist + py * side, r: t })
     }
   }
-  // Subtle diagonal micro-flares (45°) to complete the delicate star silhouette
   const remaining = PARTICLE_COUNT - out.length
   for (let i = 0; i < remaining; i++) {
     const ang = ((i % 4) * 0.5 + 0.25) * Math.PI
@@ -69,50 +118,18 @@ function buildStarOrigins() {
   return out
 }
 
-// 2. Single-Strand Astronomical Observatory Reticle ⌖
-function buildReticleOrigins() {
-  const out = []
-  for (let i = 0; i < ANCHOR_OFFSETS.length; i++) {
-    out.push({ x: ANCHOR_OFFSETS[i][0] * 0.75, y: ANCHOR_OFFSETS[i][1] * 0.75, r: 0.04 })
-  }
-  // 4 ultra-fine hairline cardinal ticks (7 particles each = 28)
-  const dirs = [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-  ]
-  for (const [dx, dy] of dirs) {
-    for (let s = 0; s < 7; s++) {
-      const dist = 11.2 + s * 0.95
-      out.push({ x: dx * dist, y: dy * dist, r: Math.min(1, dist / 18) })
-    }
-  }
-  // Single-strand crisp circular ring (r = 10px, jitter <= 0.25px)
-  const ringCount = PARTICLE_COUNT - out.length
-  for (let i = 0; i < ringCount; i++) {
-    const ang = (i / ringCount) * Math.PI * 2
-    const rad = 10.0 + (hash(i * 13 + 7) - 0.5) * 0.35
-    out.push({ x: Math.cos(ang) * rad, y: Math.sin(ang) * rad, r: 0.68 })
-  }
-  return out
-}
-
 // 3. Slender Orbiting Binary Star ◌
 const BINARY_META = Array.from({ length: PARTICLE_COUNT }, (_, i) => {
   if (i < 12) {
-    // Crisp pinpoint primary star
     const ang = (i / 12) * Math.PI * 2
     const rad = i < 5 ? Math.hypot(ANCHOR_OFFSETS[i][0], ANCHOR_OFFSETS[i][1]) * 0.6 : 1.0 + hash(i * 7) * 0.7
     return { kind: 'core', x: Math.cos(ang) * rad, y: Math.sin(ang) * rad, r: 0.06 }
   }
   if (i < 26) {
-    // Tiny crisp companion starlet (14 fine grains)
     const ang = hash(i * 11 + 1) * Math.PI * 2
     const rad = Math.sqrt(hash(i * 11 + 2)) * 1.45
     return { kind: 'companion', ox: Math.cos(ang) * rad, oy: Math.sin(ang) * rad, r: 0.82 }
   }
-  // Razor-thin single-strand elliptical dust orbit (102 grains)
   const ang = ((i - 26) / (PARTICLE_COUNT - 26)) * Math.PI * 2
   const rad = 10.6 + (hash(i * 13 + 3) - 0.5) * 1.1
   return {
@@ -124,17 +141,26 @@ const BINARY_META = Array.from({ length: PARTICLE_COUNT }, (_, i) => {
   }
 })
 
+const DROPLET_ORIGINS = buildDropletOrigins()
 const STAR_ORIGINS = buildStarOrigins()
-const RETICLE_ORIGINS = buildReticleOrigins()
+
+function shortestAngleDiff(from, to) {
+  let d = (to - from) % (Math.PI * 2)
+  if (d > Math.PI) d -= Math.PI * 2
+  if (d < -Math.PI) d += Math.PI * 2
+  return d
+}
 
 export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
   const desktop = window.matchMedia('(hover: hover) and (pointer: fine)')
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   const ctx = canvas.getContext('2d')
-  if (!ctx) return { setShape() {}, cycleShape() {}, getShape: () => 'star', destroy() {} }
+  if (!ctx) return { setShape() {}, cycleShape() {}, getShape: () => CURSOR_SHAPES[0], destroy() {} }
 
   const saved = localStorage.getItem(STORAGE_KEY)
-  let shapeId = CURSOR_SHAPES.some((s) => s.id === (initialShape || saved)) ? initialShape || saved : 'star'
+  let shapeId = CURSOR_SHAPES.some((s) => s.id === (initialShape || saved))
+    ? initialShape || saved
+    : 'droplet'
 
   let frame = null
   let visible = false
@@ -143,6 +169,10 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
   let hoverBlend = 0
   let pressOpacity = 1
   let pointer = { x: -80, y: -80 }
+  let prevPtr = { x: -80, y: -80 }
+  let dropletAngle = -Math.PI * 0.72 // resting top-left probe heading
+  let targetAngle = dropletAngle
+  let moveSpeed = 0
   let prevTime = null
   let reform = 1
   let disposed = false
@@ -150,13 +180,12 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
   const history = []
 
   const particles = Array.from({ length: PARTICLE_COUNT }, (_, i) => {
-    const o = STAR_ORIGINS[i]
+    const o = DROPLET_ORIGINS[i]
     return {
       x: o.x,
       y: o.y,
       vx: 0,
       vy: 0,
-      // Ultra-fine Retina hairline particle sizes (0.8px - 1.05px)
       size: i < 5 ? 1.05 : i % 9 === 0 ? 1.0 : 0.82,
       phase: i * 0.77,
       rx: -80,
@@ -191,8 +220,21 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
 
   const onMove = (e) => {
     const t = e.timeStamp || performance.now()
-    pointer = { x: e.clientX, y: e.clientY }
-    history.push({ x: pointer.x, y: pointer.y, time: t })
+    const nx = e.clientX
+    const ny = e.clientY
+    if (visible) {
+      const dx = nx - prevPtr.x
+      const dy = ny - prevPtr.y
+      const dist = Math.hypot(dx, dy)
+      if (dist > 1.8) {
+        // Droplet turns sharply along flight vector!
+        targetAngle = Math.atan2(dy, dx)
+        moveSpeed = Math.min(1, moveSpeed * 0.65 + dist * 0.04)
+      }
+    }
+    prevPtr = { x: nx, y: ny }
+    pointer = { x: nx, y: ny }
+    history.push({ x: nx, y: ny, time: t })
     while (history.length > 1 && history[0].time < t - TRAIL_MS) history.shift()
     const el = e.target
     hoveringInteractive = Boolean(el && el.closest && el.closest('a, button, input, [role="button"]'))
@@ -247,19 +289,21 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
   }
 
   const targetFor = (i, time, hb) => {
+    if (shapeId === 'droplet') {
+      const base = DROPLET_ORIGINS[i]
+      // Slight aerodynamic elongation when cruising fast; crisp tighten on link hover
+      const stretchX = 1 + moveSpeed * 0.16 - hb * 0.08
+      const stretchY = 1 - moveSpeed * 0.08 + hb * 0.06
+      const lx = base.x * stretchX
+      const ly = base.y * stretchY
+      const c = Math.cos(dropletAngle)
+      const s = Math.sin(dropletAngle)
+      return { x: lx * c - ly * s, y: lx * s + ly * c, lag: base.r, zone: base.zone }
+    }
     if (shapeId === 'star') {
       const base = STAR_ORIGINS[i]
       const ang = hb * (Math.PI / 4) + Math.sin(time * 0.0011) * 0.04
       const sc = 1 + hb * 0.22
-      const c = Math.cos(ang) * sc
-      const s = Math.sin(ang) * sc
-      return { x: base.x * c - base.y * s, y: base.x * s + base.y * c, lag: base.r }
-    }
-    if (shapeId === 'reticle') {
-      const base = RETICLE_ORIGINS[i]
-      const isOuter = i >= ANCHOR_OFFSETS.length
-      const sc = isOuter ? 1 - hb * 0.16 : 1
-      const ang = hb * (Math.PI / 4)
       const c = Math.cos(ang) * sc
       const s = Math.sin(ang) * sc
       return { x: base.x * c - base.y * s, y: base.x * s + base.y * c, lag: base.r }
@@ -269,9 +313,7 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
     const ct = Math.cos(tilt)
     const st = Math.sin(tilt)
     const speedMult = 1 + hb * 1.4
-    if (m.kind === 'core') {
-      return { x: m.x, y: m.y, lag: 0.05 }
-    }
+    if (m.kind === 'core') return { x: m.x, y: m.y, lag: 0.05 }
     if (m.kind === 'companion') {
       const orbitA = time * 0.0022 * speedMult
       const rOrbit = 12.0 + hb * 2.2
@@ -300,12 +342,17 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
     ctx.clearRect(0, 0, window.innerWidth, window.innerHeight)
 
     hoverBlend += ((hoveringInteractive ? 1 : 0) - hoverBlend) * Math.min(1, 0.14 * fs)
+    moveSpeed *= Math.pow(0.9, fs)
+    // Crisp strong-interaction hairpin turn response
+    dropletAngle += shortestAngleDiff(dropletAngle, targetAngle) * Math.min(1, 0.24 * fs)
     pressOpacity += ((pressed ? 0 : 1) - pressOpacity) * (pressed ? 0.06 : 0.095)
     if (!pressed && reform < 1) reform = Math.min(1, reform + 0.08 * fs)
 
     const styles = getComputedStyle(document.documentElement)
     const ink = styles.getPropertyValue('--text-heading').trim() || '#f3f2ee'
     const accent = styles.getPropertyValue('--accent').trim() || ink
+    const isLight = document.documentElement.dataset.theme === 'light'
+    const blueGlow = isLight ? '#2c6aa8' : '#7ec8ff'
 
     for (let i = bursts.length - 1; i >= 0; i--) {
       const b = bursts[i]
@@ -314,7 +361,7 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
         bursts.splice(i, 1)
         continue
       }
-      ctx.fillStyle = accent
+      ctx.fillStyle = shapeId === 'droplet' ? blueGlow : accent
       for (const p of b.items) {
         p.vx *= 0.87
         p.vy *= 0.87
@@ -326,7 +373,7 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
     }
 
     if (visible) {
-      const morphPull = 1 - Math.pow(0.76, fs)
+      const morphPull = 1 - Math.pow(0.74, fs)
       for (let i = 0; i < PARTICLE_COUNT; i++) {
         const p = particles[i]
         const tgt = targetFor(i, time, hoverBlend)
@@ -350,7 +397,7 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
           const pull = reform < 1 ? 1 - Math.pow(0.84, fs) : morphPull
           p.x += (tgt.x - p.x) * pull
           p.y += (tgt.y - p.y) * pull
-          const slow = Math.pow(Math.max(0, (tgt.lag - 0.16) / 0.84), 0.55)
+          const slow = Math.pow(Math.max(0, (tgt.lag - 0.16) / 0.84), 0.58)
           const tr = at(time - slow * TRAIL_MS)
           drawX = tr.x + p.x
           drawY = tr.y + p.y
@@ -359,9 +406,27 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
         p.rx = drawX
         p.ry = drawY
         const shimmer = 0.48 + (Math.sin(time * 0.004 + p.phase) + 1) * 0.22
-        const isAccent = (pressed && p.anchor) || (shapeId === 'binary' && i >= 12 && i < 26) || (hoverBlend > 0.3 && i < 5)
-        ctx.fillStyle = isAccent ? accent : ink
-        ctx.globalAlpha = pressed && p.anchor ? 0.94 : shimmer * pressOpacity
+
+        if (shapeId === 'droplet') {
+          if (tgt.zone === 'propulsion') {
+            ctx.fillStyle = blueGlow
+            ctx.globalAlpha = (0.22 + moveSpeed * 0.65 + hoverBlend * 0.25) * shimmer * pressOpacity
+          } else if (tgt.zone === 'specular' || tgt.zone === 'nose') {
+            ctx.fillStyle = ink
+            ctx.globalAlpha = Math.min(1, (0.76 + hoverBlend * 0.22) * pressOpacity)
+          } else if (tgt.zone === 'body') {
+            ctx.fillStyle = ink
+            ctx.globalAlpha = 0.34 * shimmer * pressOpacity
+          } else {
+            ctx.fillStyle = tgt.zone === 'tail' && moveSpeed > 0.2 ? blueGlow : ink
+            ctx.globalAlpha = 0.72 * shimmer * pressOpacity
+          }
+        } else {
+          const isAccent = (pressed && p.anchor) || (shapeId === 'binary' && i >= 12 && i < 26) || (hoverBlend > 0.3 && i < 5)
+          ctx.fillStyle = isAccent ? accent : ink
+          ctx.globalAlpha = pressed && p.anchor ? 0.94 : shimmer * pressOpacity
+        }
+
         ctx.fillRect(drawX, drawY, p.size, p.size)
       }
     }
