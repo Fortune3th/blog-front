@@ -283,6 +283,7 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
   let scrollVel = 0
   let excited = 0
   let excitedTarget = 0
+  let charonAngle = -0.35
   let pointerX = -1e5
   let pointerY = -1e5
   let prevPtrX = -1e5
@@ -540,9 +541,10 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
   }
 
   // Real 3D Tilted Binary Orbit for Charon (with front/back occlusion behind Pluto!)
-  const drawCharon = (data, time, dim) => {
+  const drawCharon = (data, dt, dim) => {
     if (currentMode !== 'home') return
-    const ang = -0.35 + time * 0.00014 * (1 + excited * 2.2)
+    if (dt > 0) charonAngle += 0.00016 * dt * (1 + excited * 1.5)
+    const ang = charonAngle
     const orbitR = or * 1.95
     const eu = Math.cos(ang) * orbitR
     const ev = Math.sin(ang) * orbitR * 0.42
@@ -746,7 +748,7 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
     }
 
     // Real 3D Charon companion orbit
-    drawCharon(data, time, dim)
+    drawCharon(data, dt, dim)
 
     // Escaping blue nitrogen atmospheric solar-wind plume
     for (let i = 0; i < plumeCount; i++) {
