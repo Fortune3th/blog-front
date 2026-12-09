@@ -1,50 +1,46 @@
 // ============================================================================
-// V3 · HORIZON — Real-Time 3D Relativistic Kerr Black Hole Engine
-//   - 10,000 Keplerian plasma streams obeying omega ~ r^(-3/2)
-//   - Live 3D gravitational lensing: rear-orbit plasma physically bends UP over
-//     the upper Einstein arch and DOWN under the lower arch in real time!
-//   - Mouse tilts the 3D viewing inclination + imparts real tidal inertia (vx, vy)
-//   - Einstein-deflected 3D starfield + unified gravitational wave pulses on click
+// V3 · HORIZON — True 3D Volumetric Scattered Additive Gargantua Engine
+//   - 17,500 scattered 3D Keplerian plasma particles (omega ~ r^-3/2)
+//   - True 3D perspective + real-time mouse camera orbit (yaw & pitch)
+//   - Painter's-order 3D occlusion: rear disk gravitationally lenses UP over &
+//     DOWN under the pitch-black Event Horizon; front disk slices blazingly across
+//   - Additive optical radiance in dark mode + Doppler relativistic beaming
+//   - Persistent momentum (dx, dy, vx, vy) for mouse tidal wakes & gravity waves
 // ============================================================================
 
 const PALETTES = {
   dark: {
     light: false,
-    bg: [6, 6, 8],
+    bg: [5, 5, 8],
     shadow: [3, 3, 5],
-    photon: [250, 247, 240],
-    champagne: [216, 194, 164],
-    pewter: [126, 122, 118],
-    ash: [58, 58, 64],
-    star: [216, 220, 228],
-    ink: [242, 240, 234],
+    photonWhite: [255, 250, 240],
+    icePlatinum: [214, 228, 246],
+    champagne: [242, 202, 144],
+    amber: [216, 134, 78],
+    copper: [148, 72, 54],
+    star: [222, 228, 242],
+    ink: [244, 242, 236],
   },
   light: {
     light: true,
     bg: [246, 245, 242],
     shadow: [14, 14, 16],
-    photon: [248, 246, 240],
-    champagne: [118, 98, 76],
-    pewter: [74, 72, 70],
-    ash: [168, 166, 162],
-    star: [96, 98, 104],
+    photonWhite: [248, 246, 240],
+    icePlatinum: [62, 82, 114],
+    champagne: [132, 92, 56],
+    amber: [152, 78, 44],
+    copper: [108, 48, 38],
+    star: [88, 92, 102],
     ink: [22, 22, 26],
   },
 }
 
 const MAX_BUFFER_PIXELS = 1_450_000
 const MAX_TITLE_PARTICLES = 24_000
-const WIND_RADIUS = 105
+const WIND_RADIUS = 110
 const TAU = Math.PI * 2
 const BAYER_4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
 
-const TILT = -0.32
-const COS_T = Math.cos(TILT)
-const SIN_T = Math.sin(TILT)
-
-const SURFACE_BUCKETS = 90
-const SURFACE_TICK_MS = 1000 / 60
-const SURFACE_PHASE_STEP = 0.025
 const PULSE_SLOTS = 6
 const PULSE_LIFE = 2400
 const TITLE_TEXT = 'HORIZON'
@@ -69,32 +65,7 @@ function clamp01(x) {
   return x < 0 ? 0 : x > 1 ? 1 : x
 }
 
-function valueNoise(x, y, seed = 0x51ed) {
-  const xi = Math.floor(x)
-  const yi = Math.floor(y)
-  const xf = x - xi
-  const yf = y - yi
-  const u = xf * xf * (3 - 2 * xf)
-  const v = yf * yf * (3 - 2 * yf)
-  const a = pixelHash(xi, yi, seed)
-  const b = pixelHash(xi + 1, yi, seed)
-  const c = pixelHash(xi, yi + 1, seed)
-  const d = pixelHash(xi + 1, yi + 1, seed)
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
-}
-
-function fbm(x, y, seed = 0x51ed) {
-  return (
-    valueNoise(x, y, seed) * 0.55 +
-    valueNoise(x * 2.05, y * 2.05, seed + 19) * 0.3 +
-    valueNoise(x * 4.12, y * 4.12, seed + 41) * 0.15
-  )
-}
-
-function mix(a, b, t) {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-}
-
+// Additive optical radiance plot for dark space (overlapping 3D plasma ignites!)
 function plotAdd(data, w, h, x, y, col, alpha) {
   const ix = Math.floor(x + 0.5)
   const iy = Math.floor(y + 0.5)
@@ -113,7 +84,7 @@ function plotAdd(data, w, h, x, y, col, alpha) {
   data[idx + 3] = Math.round(outA * 255)
 }
 
-function plot(data, w, h, x, y, col, alpha) {
+function plotOver(data, w, h, x, y, col, alpha) {
   const ix = Math.floor(x + 0.5)
   const iy = Math.floor(y + 0.5)
   if (ix < 0 || iy < 0 || ix >= w || iy >= h || alpha <= 0.015) return
@@ -128,68 +99,27 @@ function plot(data, w, h, x, y, col, alpha) {
   data[idx + 3] = out * 255
 }
 
-// Event Horizon core shadow + delicate photon ring + faint volumetric arch bed
-// (Intentionally restrained so the 10,000 live lensed Keplerian streams drive the visual life!)
-function renderHorizonCore(target, size, cx, cy, shadowR, variant, palette, energyOut) {
-  const isQuiet = variant === 'quiet'
-  const colorOf = (e, dop) => {
-    const t = clamp01(e * (0.88 + 0.22 * dop))
-    if (t > 0.72) return mix(palette.champagne, palette.photon, (t - 0.72) / 0.28)
-    if (t > 0.38) return mix(palette.pewter, palette.champagne, (t - 0.38) / 0.34)
-    return mix(palette.ash, palette.pewter, t / 0.38)
+// Soft radial ambient corona + pure pitch-black Event Horizon disc (zero hard outer seams!)
+function renderAmbientShadow(ctx, size, shadowR, palette, isQuiet) {
+  ctx.clearRect(0, 0, size, size)
+  const c = size / 2
+
+  if (!palette.light) {
+    // Whisper-soft outer champagne/amber lensing glow
+    const g = ctx.createRadialGradient(c, c, shadowR * 0.92, c, c, shadowR * 2.55)
+    g.addColorStop(0, `rgba(${palette.photonWhite[0]},${palette.photonWhite[1]},${palette.photonWhite[2]},${isQuiet ? 0.14 : 0.24})`)
+    g.addColorStop(0.18, `rgba(${palette.champagne[0]},${palette.champagne[1]},${palette.champagne[2]},${isQuiet ? 0.09 : 0.16})`)
+    g.addColorStop(0.55, `rgba(${palette.amber[0]},${palette.amber[1]},${palette.amber[2]},${isQuiet ? 0.03 : 0.06})`)
+    g.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, size, size)
   }
 
-  for (let y = 0; y < size; y++) {
-    const dy = (y + 0.5 - cy) / shadowR
-    for (let x = 0; x < size; x++) {
-      const dx = (x + 0.5 - cx) / shadowR
-      const u = dx * COS_T + dy * SIN_T
-      const v = -dx * SIN_T + dy * COS_T
-      const r = Math.hypot(u, v)
-      if (r > 3.6) continue
-
-      const noise = pixelHash(x, y, isQuiet ? 0x8a11 : 0x3c6e)
-      const texel = y * size + x
-      const idx = texel * 4
-      const dop = clamp01(0.5 - u * 0.22) * 2 - 1
-
-      // Pure pitch-black Event Horizon Shadow
-      if (r < 0.995) {
-        target[idx] = palette.shadow[0]
-        target[idx + 1] = palette.shadow[1]
-        target[idx + 2] = palette.shadow[2]
-        target[idx + 3] = 255
-        continue
-      }
-
-      // Razor-sharp 1px Photon Sphere Ring
-      const photon = Math.exp(-Math.pow((r - 1.01) / 0.022, 2)) * (0.9 + 0.15 * dop)
-
-      // Soft gravitational lensing halo bed (the real streams flow right over this!)
-      const archGlow =
-        r < 2.05
-          ? Math.exp(-Math.pow((r - 1.08) / (isQuiet ? 0.1 : 0.18), 2)) *
-            (0.32 + 0.3 * fbm(Math.atan2(v, u) * 5, r * 8, 0x91c))
-          : 0
-
-      // Soft atmospheric accretion glow bed
-      const diskR = Math.hypot(u, v / 0.16)
-      const diskBed =
-        v >= -0.08 && diskR >= 1.05 && diskR <= 3.5
-          ? smoothstep(1.05, 1.25, diskR) * Math.exp(-Math.max(0, diskR - 1.25) * 1.1) * (isQuiet ? 0.25 : 0.42)
-          : 0
-
-      const total = clamp01(Math.max(photon, archGlow, diskBed))
-      if (total > 0.03 && noise < total * 0.85) {
-        const col = colorOf(total, dop)
-        target[idx] = col[0]
-        target[idx + 1] = col[1]
-        target[idx + 2] = col[2]
-        target[idx + 3] = Math.round(clamp01(0.25 + total * 0.75) * 255)
-        energyOut[texel] = Math.round(total * 230)
-      }
-    }
-  }
+  // Crisp pure obsidian Event Horizon shadow sphere
+  ctx.beginPath()
+  ctx.arc(c, c, shadowR * 0.985, 0, TAU)
+  ctx.fillStyle = `rgb(${palette.shadow[0]},${palette.shadow[1]},${palette.shadow[2]})`
+  ctx.fill()
 }
 
 function sceneLayout(w, h, mode) {
@@ -201,15 +131,15 @@ function sceneLayout(w, h, mode) {
   }
   if (w < 640) {
     return {
-      orbFrom: { x: w * 0.24, y: h * 0.24, r: w * 0.22 },
-      orbTo: { x: w * 0.78, y: h * 0.16, r: w * 0.09 },
-      titleCenter: { x: w * 0.5, y: h * 0.75 },
+      orbFrom: { x: w * 0.5, y: h * 0.36, r: w * 0.145 },
+      orbTo: { x: w * 0.78, y: h * 0.16, r: w * 0.075 },
+      titleCenter: { x: w * 0.5, y: h * 0.76 },
       titleSize: w * 0.1,
     }
   }
   return {
-    orbFrom: { x: w * 0.36, y: h * 0.45, r: Math.min(126, Math.max(82, minSide * 0.155)) },
-    orbTo: { x: w * 0.82, y: h * 0.19, r: Math.min(54, Math.max(36, minSide * 0.056)) },
+    orbFrom: { x: w * 0.37, y: h * 0.45, r: Math.min(118, Math.max(78, minSide * 0.145)) },
+    orbTo: { x: w * 0.82, y: h * 0.19, r: Math.min(50, Math.max(34, minSide * 0.052)) },
     titleCenter: { x: w * 0.77, y: h * 0.77 },
     titleSize: Math.min(60, Math.max(34, Math.min(w * 0.042, h * 0.066))),
   }
@@ -241,41 +171,33 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
 
   let spriteSize = 0
   let spriteRadius = 1
-  let energyFrom = new Uint8Array(0)
-  let energyTo = new Uint8Array(0)
   let lastCssOrb = ''
   let ox = 0
   let oy = 0
   let or = 1
   let phase = 0
 
-  let surfaceImage = null
-  let surfaceTexels = new Int32Array(0)
-  let surfaceBucketStart = new Int32Array(SURFACE_BUCKETS + 1)
-  let surfaceTick = 0
-  let surfacePaintedPhase = -1
+  // 17,500 Scattered 3D Relativistic Plasma Particles
+  let pCount = 0
+  let pRad = new Float32Array(0)
+  let pAngle = new Float32Array(0)
+  let pSpeed = new Float32Array(0)
+  let pY3 = new Float32Array(0) // vertical disk thickness or polar scatter
+  let pBright = new Float32Array(0)
+  let pPhase = new Float32Array(0)
+  let pDX = new Float32Array(0)
+  let pDY = new Float32Array(0)
+  let pVX = new Float32Array(0)
+  let pVY = new Float32Array(0)
+  let pKind = new Uint8Array(0) // 0=disk, 1=photon ring, 2=upper lensed arch, 3=lower lensed arch, 4=polar mist
 
-  // 10,000 Live 3D Relativistic Keplerian Plasma Streamers (with momentum + lensing!)
-  let diskCount = 0
-  let diskAngle = new Float32Array(0)
-  let diskRad = new Float32Array(0)
-  let diskSpeed = new Float32Array(0)
-  let diskYOff = new Float32Array(0) // vertical thickness scatter
-  let diskLensSign = new Int8Array(0) // +1 bends over upper arch, -1 bends under lower arch
-  let diskDX = new Float32Array(0)
-  let diskDY = new Float32Array(0)
-  let diskVX = new Float32Array(0)
-  let diskVY = new Float32Array(0)
-  let diskPhase = new Float32Array(0)
-
-  // 3D Starfield (gravitationally deflected by live black hole!)
+  // 3D Starfield (gravitationally deflected by Einstein ring!)
   let starCount = 0
   let starX = new Float32Array(0)
   let starY = new Float32Array(0)
   let starZ = new Float32Array(0)
   let starPhase = new Float32Array(0)
 
-  // Bayer-stippled title
   let titleCount = 0
   let titleHomeX = new Float32Array(0)
   let titleHomeY = new Float32Array(0)
@@ -286,7 +208,6 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
   let titleSeed = new Float32Array(0)
   let titleVersion = 0
 
-  // Gravitational wave pulses on click
   const pulseX = new Float32Array(PULSE_SLOTS)
   const pulseY = new Float32Array(PULSE_SLOTS)
   const pulseBirth = new Float64Array(PULSE_SLOTS).fill(-1e9)
@@ -340,7 +261,7 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
     lastCssOrb = key
     orbHost.style.setProperty('--orb-x', `${ox / scale}px`)
     orbHost.style.setProperty('--orb-y', `${oy / scale}px`)
-    orbHost.style.setProperty('--orb-r', `${(or / scale) * 1.45}px`)
+    orbHost.style.setProperty('--orb-r', `${(or / scale) * 1.4}px`)
     orbHost.style.setProperty('--orb-side', ox < w / 2 ? '1' : '-1')
   }
 
@@ -350,13 +271,13 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const idx = (y * w + x) * 4
-        const g = (pixelHash(x, y, 0x77) - 0.5) * (palette.light ? 4.5 : 3.0)
+        const g = (pixelHash(x, y, 0x77) - 0.5) * (palette.light ? 4.5 : 2.8)
         base[idx] = bg[0] + g
         base[idx + 1] = bg[1] + g
         base[idx + 2] = bg[2] + g
         base[idx + 3] = 255
-        if (pixelHash(x, y, 0x5a) < 0.0007) {
-          const s = 0.18 + pixelHash(x, y, 0x5b) * 0.45
+        if (pixelHash(x, y, 0x5a) < 0.00075) {
+          const s = 0.2 + pixelHash(x, y, 0x5b) * 0.48
           base[idx] += (star[0] - base[idx]) * s
           base[idx + 1] += (star[1] - base[idx + 1]) * s
           base[idx + 2] += (star[2] - base[idx + 2]) * s
@@ -367,105 +288,96 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
 
   const buildSprites = () => {
     spriteRadius = layout.orbFrom.r * scale
-    spriteSize = Math.ceil(Math.min(spriteRadius * 7.2, 1300)) + 2
-    const c = spriteSize / 2
-    energyFrom = new Uint8Array(spriteSize * spriteSize)
-    energyTo = new Uint8Array(spriteSize * spriteSize)
+    spriteSize = Math.ceil(spriteRadius * 5.6)
+    layers.orbFrom.width = layers.orbFrom.height = spriteSize
+    layers.orbTo.width = layers.orbTo.height = spriteSize
+    layers.orbSurface.width = layers.orbSurface.height = 1
+    surfaceCtx.clearRect(0, 0, 1, 1)
 
-    for (const [target, variant, context, energy] of [
-      [layers.orbFrom, 'active', fromCtx, energyFrom],
-      [layers.orbTo, 'quiet', toCtx, energyTo],
-    ]) {
-      const pixels = new Uint8ClampedArray(spriteSize * spriteSize * 4)
-      renderHorizonCore(pixels, spriteSize, c, c, spriteRadius, variant, palette, energy)
-      target.width = spriteSize
-      target.height = spriteSize
-      context.putImageData(new ImageData(pixels, spriteSize, spriteSize), 0, 0)
-    }
+    renderAmbientShadow(fromCtx, spriteSize, spriteRadius, palette, false)
+    renderAmbientShadow(toCtx, spriteSize, spriteRadius, palette, true)
 
     layers.orb.style.width = `${spriteSize / scale}px`
     layers.orb.style.height = `${spriteSize / scale}px`
-
-    layers.orbSurface.width = spriteSize
-    layers.orbSurface.height = spriteSize
-    surfaceImage = new ImageData(spriteSize, spriteSize)
-    const bucketOf = (t) => (hash(t ^ 0x85ebca6b) * SURFACE_BUCKETS) | 0
-    const counts = new Int32Array(SURFACE_BUCKETS + 1)
-    const total = spriteSize * spriteSize
-    for (let t = 0; t < total; t++) if (energyFrom[t] > 14 || energyTo[t] > 14) counts[bucketOf(t) + 1]++
-    for (let k = 0; k < SURFACE_BUCKETS; k++) counts[k + 1] += counts[k]
-    surfaceBucketStart = counts.slice()
-    surfaceTexels = new Int32Array(counts[SURFACE_BUCKETS])
-    for (let t = 0; t < total; t++) if (energyFrom[t] > 14 || energyTo[t] > 14) surfaceTexels[counts[bucketOf(t)]++] = t
-    surfacePaintedPhase = -1
   }
 
-  const paintBucket = (data, bucket, tick) => {
-    const gen = Math.floor((tick + SURFACE_BUCKETS - bucket) / SURFACE_BUCKETS)
-    const salt = Math.imul(gen, 0xc2b2ae35)
-    const end = surfaceBucketStart[bucket + 1]
-    for (let k = surfaceBucketStart[bucket]; k < end; k++) {
-      const texel = surfaceTexels[k]
-      const e = (energyFrom[texel] + (energyTo[texel] - energyFrom[texel]) * phase) / 255
-      const prob = 0.03 + 0.5 * Math.pow(e, 1.05)
-      const roll = hash(Math.imul(texel, 0x9e3779b1) ^ salt)
-      const idx = texel * 4
-      if (roll >= prob) {
-        data[idx + 3] = 0
-        continue
+  const buildCloud = () => {
+    const area = Math.min(1.2, Math.max(0.5, (w * h) / 1_250_000))
+    pCount = Math.round((currentMode === 'home' ? 17500 : 4200) * area)
+    pRad = new Float32Array(pCount)
+    pAngle = new Float32Array(pCount)
+    pSpeed = new Float32Array(pCount)
+    pY3 = new Float32Array(pCount)
+    pBright = new Float32Array(pCount)
+    pPhase = new Float32Array(pCount)
+    pDX = new Float32Array(pCount)
+    pDY = new Float32Array(pCount)
+    pVX = new Float32Array(pCount)
+    pVY = new Float32Array(pCount)
+    pKind = new Uint8Array(pCount)
+
+    for (let i = 0; i < pCount; i++) {
+      const pick = hash(i * 11 + 1)
+      const u1 = hash(i * 11 + 2)
+      const u2 = hash(i * 11 + 3)
+      const u3 = hash(i * 11 + 4)
+      const u4 = hash(i * 11 + 5)
+
+      if (pick < 0.16) {
+        // --- Population A: Razor-sharp 3D Photon Sphere Ring ---
+        pKind[i] = 1
+        pRad[i] = 1.005 + Math.pow(u1, 2.4) * 0.085
+        pAngle[i] = u2 * TAU
+        pSpeed[i] = 0.00085 * (0.8 + 0.4 * u3)
+        pY3[i] = (u4 - 0.5) * 0.06
+        pBright[i] = 0.65 + 0.35 * (1 - u1)
+      } else if (pick < 0.72) {
+        // --- Population B: Wide 3D Sculpted Accretion Disk (spiral density bands!) ---
+        pKind[i] = 0
+        // Subtle logarithmic spiral concentration + smooth radial falloff
+        const rad = 1.08 + Math.pow(u1, 1.85) * 2.95
+        const spiralOffset = Math.log(rad) * 2.4
+        const arm = Math.floor(u2 * 3) * (TAU / 3)
+        const scatter = (u3 + u4 - 1) * 1.15
+        pRad[i] = rad
+        pAngle[i] = arm + spiralOffset + scatter
+        // Kepler's 3rd law: inner plasma whips fast, outer glides majestically
+        pSpeed[i] = (0.00072 / Math.pow(rad, 1.45)) * (0.85 + 0.3 * u3)
+        // Disk flares gently in 3D vertical thickness further from shadow
+        pY3[i] = (hash(i * 11 + 6) - 0.5) * (0.03 + (rad - 1.08) * 0.045)
+        pBright[i] = Math.exp(-Math.max(0, rad - 1.2) * 0.55) * (0.48 + 0.52 * u4)
+      } else if (pick < 0.87) {
+        // --- Population C1: Upper Gravitationally Lensed Einstein Arch ---
+        pKind[i] = 2
+        const rad = 1.04 + Math.pow(u1, 1.85) * 0.92
+        pRad[i] = rad
+        pAngle[i] = u2 * TAU
+        pSpeed[i] = (0.00066 / Math.pow(rad, 1.35)) * (0.85 + 0.3 * u3)
+        pY3[i] = (u4 - 0.5) * 0.14
+        pBright[i] = Math.exp(-(rad - 1.04) * 1.35) * (0.52 + 0.45 * u3)
+      } else if (pick < 0.94) {
+        // --- Population C2: Lower Secondary Lensed Arch ---
+        pKind[i] = 3
+        const rad = 1.03 + Math.pow(u1, 1.9) * 0.62
+        pRad[i] = rad
+        pAngle[i] = u2 * TAU
+        pSpeed[i] = (0.00062 / Math.pow(rad, 1.35)) * (0.85 + 0.3 * u3)
+        pY3[i] = (u4 - 0.5) * 0.11
+        pBright[i] = Math.exp(-(rad - 1.03) * 1.75) * (0.38 + 0.35 * u3)
+      } else {
+        // --- Population D: Airy 3D Polar Corona Stardust ---
+        pKind[i] = 4
+        const rad = 1.25 + Math.pow(u1, 1.4) * 2.4
+        pRad[i] = rad
+        pAngle[i] = u2 * TAU
+        pSpeed[i] = 0.00018 / Math.pow(rad, 1.1)
+        pY3[i] = (u3 + u4 - 1) * rad * 0.62
+        pBright[i] = 0.18 + 0.24 * (1 - u1)
       }
-      const col = roll / prob < 0.45 ? palette.photon : palette.champagne
-      data[idx] = col[0]
-      data[idx + 1] = col[1]
-      data[idx + 2] = col[2]
-      data[idx + 3] = Math.round((0.3 + 0.62 * e) * 255)
-    }
-  }
-
-  const updateSurface = (time, animate) => {
-    if (!surfaceImage) return
-    const data = surfaceImage.data
-    const tick = Math.floor(time / SURFACE_TICK_MS)
-    if (surfacePaintedPhase < 0 || Math.abs(phase - surfacePaintedPhase) > SURFACE_PHASE_STEP) {
-      if (animate) surfaceTick = tick
-      for (let k = 0; k < SURFACE_BUCKETS; k++) paintBucket(data, k, surfaceTick)
-      surfacePaintedPhase = phase
-    } else {
-      if (!animate || tick <= surfaceTick) return
-      for (let t = Math.max(surfaceTick + 1, tick - 4); t <= tick; t++) paintBucket(data, t % SURFACE_BUCKETS, t)
-      surfaceTick = tick
-    }
-    surfaceCtx.putImageData(surfaceImage, 0, 0)
-  }
-
-  const buildParticles = () => {
-    const area = Math.min(1.2, Math.max(0.5, (w * h) / 1_300_000))
-    diskCount = Math.round((currentMode === 'home' ? 10200 : 3000) * area)
-    diskAngle = new Float32Array(diskCount)
-    diskRad = new Float32Array(diskCount)
-    diskSpeed = new Float32Array(diskCount)
-    diskYOff = new Float32Array(diskCount)
-    diskLensSign = new Int8Array(diskCount)
-    diskDX = new Float32Array(diskCount)
-    diskDY = new Float32Array(diskCount)
-    diskVX = new Float32Array(diskCount)
-    diskVY = new Float32Array(diskCount)
-    diskPhase = new Float32Array(diskCount)
-
-    for (let i = 0; i < diskCount; i++) {
-      diskAngle[i] = hash(i * 7 + 1) * TAU
-      // Dense near photon sphere (1.06..1.8), sweeping far out along the diagonal (up to 4.4)
-      const rad = 1.05 + Math.pow(hash(i * 7 + 2), 2.15) * 3.35
-      diskRad[i] = rad
-      // Real Kepler's Third Law: omega ~ r^(-3/2)
-      diskSpeed[i] = (0.00072 / Math.pow(rad, 1.45)) * (0.85 + 0.3 * hash(i * 7 + 3))
-      diskYOff[i] = (hash(i * 7 + 4) - 0.5) * 0.055 * rad
-      // 65% of rear-orbit light bends over the upper arch, 35% under the lower secondary arch
-      diskLensSign[i] = hash(i * 7 + 5) < 0.65 ? -1 : 1
-      diskPhase[i] = hash(i * 11) * TAU
+      pPhase[i] = hash(i * 17) * TAU
     }
 
-    starCount = Math.round(360 * area)
+    starCount = Math.round(380 * area)
     starX = new Float32Array(starCount)
     starY = new Float32Array(starCount)
     starZ = new Float32Array(starCount)
@@ -473,7 +385,7 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
     for (let i = 0; i < starCount; i++) {
       starX[i] = hash(i * 4 + 101) * w
       starY[i] = hash(i * 4 + 102) * h
-      starZ[i] = 0.2 + hash(i * 4 + 103) * 1.15
+      starZ[i] = 0.2 + hash(i * 4 + 103) * 1.2
       starPhase[i] = hash(i * 4 + 104) * TAU
     }
   }
@@ -576,7 +488,7 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
     buildBase()
     baseCtx.putImageData(new ImageData(base, w, h), 0, 0)
     buildSprites()
-    buildParticles()
+    buildCloud()
     titleCount = 0
     if (currentMode === 'home') void buildTitle()
     draw(performance.now(), 0)
@@ -586,6 +498,7 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
     if (!image) return
     const data = image.data
     const step = dt > 0 ? dt / 16.67 : 0
+    const plotFn = palette.light ? plotOver : plotAdd
 
     const prevScroll = scroll
     scroll += (scrollTarget - scroll) * (dt > 0 ? Math.min(1, dt * 0.0085) : 1)
@@ -606,7 +519,7 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
 
     updateOrb()
 
-    const dim = currentMode === 'home' ? 1 - 0.68 * smoothstep(0.7, 1.4, scroll) : 0.72
+    const dim = currentMode === 'home' ? 1 - 0.66 * smoothstep(0.7, 1.4, scroll) : 0.78
     const dissolve = smoothstep(0.05, 0.75, scroll)
     const windReach = WIND_RADIUS * scale
     const windReachSq = windReach * windReach
@@ -620,29 +533,22 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
       if (age < 0 || age > PULSE_LIFE) continue
       actPX[activePulses] = pulseX[r]
       actPY[activePulses] = pulseY[r]
-      actPR[activePulses] = (6 + age * 0.24) * scale
-      actPAmp[activePulses] = Math.exp(-age / 920)
+      actPR[activePulses] = (6 + age * 0.25) * scale
+      actPAmp[activePulses] = Math.exp(-age / 900)
       activePulses++
     }
 
-    // Dynamic 3D viewing inclination responds subtly to mouse Y + gentle tilt breathing!
-    const viewInclination = 0.165 + camY * 0.042 + Math.sin(time * 0.0006) * 0.008
-    const liveTilt = TILT + camX * 0.025
-    const cosLT = Math.cos(liveTilt)
-    const sinLT = Math.sin(liveTilt)
-
-    const orbAlpha = 0.36 + 0.64 * dim
+    // Position ambient shadow sprite cleanly behind the particle canvas
     const ratio = or / spriteRadius
     const half = (spriteSize * ratio) / 2
-    layers.orb.style.transform = `translate(${(ox - half) / scale}px, ${(oy - half) / scale}px) scale(${ratio.toFixed(4)}) rotate(${(camX * 0.025).toFixed(4)}rad)`
-    layers.orb.style.opacity = orbAlpha.toFixed(3)
+    layers.orb.style.transform = `translate(${(ox - half) / scale}px, ${(oy - half) / scale}px) scale(${ratio.toFixed(4)})`
+    layers.orb.style.opacity = (0.45 + 0.55 * dim).toFixed(3)
     layers.orbFrom.style.opacity = (1 - smoothstep(0.35, 1, phase)).toFixed(3)
     layers.orbTo.style.opacity = smoothstep(0, 0.75, phase).toFixed(3)
 
-    updateSurface(time, dt > 0)
     data.fill(0)
 
-    // 3D Parallax + Live Einstein-Ring Deflected Starfield!
+    // 1. 3D Parallax + Live Einstein-Ring Deflected Starfield
     for (let i = 0; i < starCount; i++) {
       const z = starZ[i]
       let sx = (starX[i] + camX * 26 * scale * z + w) % w
@@ -650,59 +556,95 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
       const dx = sx - ox
       const dy = sy - oy
       const d = Math.hypot(dx, dy)
-      if (d < or * 1.03) continue
-      // Real radial Einstein lens deflection
-      if (d < or * 3.8) {
-        const def = (or * or * 0.62) / Math.max(1, d)
+      if (d < or * 1.02) continue
+      if (d < or * 4.0) {
+        const def = (or * or * 0.65) / Math.max(1, d)
         sx += (dx / d) * def
         sy += (dy / d) * def
       }
-      const pulse = 0.45 + 0.55 * Math.sin(time * 0.0012 + starPhase[i] * 7)
-      plot(data, w, h, sx, sy, palette.star, pulse * pulse * (0.35 + 0.45 * z))
+      const pulse = 0.48 + 0.52 * Math.sin(time * 0.0012 + starPhase[i] * 7)
+      plotFn(data, w, h, sx, sy, palette.star, pulse * pulse * (0.38 + 0.48 * z))
     }
 
-    // 10,200 Real-Time 3D Keplerian Plasma Streamers with Live Gravitational Lensing!
+    // 2. TRUE 3D CAMERA ROTATION MATRIX AROUND GARGANTUA!
+    // Mouse subtly orbits your 3D view angle above/below and left/right of the accretion disk!
+    const pitch = 0.24 + camY * 0.24 + Math.sin(time * 0.0003) * 0.03 + phase * 0.12
+    const roll = -0.28 + camX * 0.14
+    const cp = Math.cos(pitch)
+    const sp = Math.sin(pitch)
+    const cr = Math.cos(roll)
+    const sr = Math.sin(roll)
+    const fov = 5.2
+
     const drag = Math.pow(0.93, step || 1)
     const restoreK = 0.02 * step
     const pulseBand = 28 * scale
+    const shadowCutSq = (or * 0.985) * (or * 0.985)
 
-    for (let i = 0; i < diskCount; i++) {
-      if (dt > 0) diskAngle[i] += diskSpeed[i] * dt * boost
-      const ang = diskAngle[i]
-      const rNorm = diskRad[i]
+    for (let i = 0; i < pCount; i++) {
+      if (dt > 0) pAngle[i] += pSpeed[i] * dt * boost
+      const ang = pAngle[i]
+      const r = pRad[i]
+      const kind = pKind[i]
       const c = Math.cos(ang)
       const s = Math.sin(ang)
 
-      // 3D disk local coordinates (u = horizontal, s > 0 = front of hole, s < 0 = behind hole)
-      let u = c * rNorm
-      let v = s * rNorm * viewInclination + diskYOff[i]
-      let lensedBoost = 0
+      let x3 = 0
+      let y3 = 0
+      let z3 = 0
+      let doppler = 0.5 - c * 0.48
+      let isFront = true
 
-      // REAL-TIME GRAVITATIONAL LENSING:
-      // Light from the back half of the accretion disk (s < 0) bends UP over the top
-      // and DOWN beneath the bottom of the Schwarzschild shadow!
-      if (s < 0) {
-        const rearDist = Math.hypot(u, s * rNorm)
-        const lensArchY = Math.sqrt(Math.max(0, 1.12 * 1.12 - (u * u) / (1.06 + (rNorm - 1.05) * 0.55)))
-        if (lensArchY > 0.02) {
-          const bendWeight = smoothstep(0, -0.35, s) * Math.exp(-Math.max(0, rNorm - 1.05) * 0.65)
-          const sign = diskLensSign[i] // -1 upper primary arch, +1 lower secondary arch
-          const archScale = sign < 0 ? 1.08 + (rNorm - 1.05) * 0.22 : 1.04 + (rNorm - 1.05) * 0.14
-          const targetV = sign * lensArchY * archScale
-          v = v * (1 - bendWeight) + targetV * bendWeight
-          lensedBoost = bendWeight * (sign < 0 ? 0.35 : 0.15)
-        } else if (Math.hypot(u, v) < 1.0) {
-          continue
-        }
+      if (kind === 1) {
+        // Photon sphere ring hugging the 3D limb perpendicular to viewer
+        x3 = c * r
+        y3 = s * r
+        z3 = pY3[i]
+        doppler = 0.55 - c * 0.35
+        isFront = true
+      } else if (kind === 2 || kind === 3) {
+        // Upper (kind=2) & Lower (kind=3) Gravitationally Lensed Einstein Arches!
+        // Flow smoothly in a curved 3D vertical halo behind/over the black shadow
+        const sign = kind === 2 ? -1 : 1
+        const archSin = Math.abs(s) // always arcs over top (-y) or under bottom (+y)
+        const pinch = 0.94 + 0.06 * Math.abs(c)
+        x3 = c * r * pinch
+        // Smooth curved parabolic/circular lensing arch hugging the shadow rim
+        y3 = sign * (Math.sqrt(Math.max(0.02, r * r - x3 * x3 * 0.88)) * (kind === 2 ? 0.96 : 0.86) + pY3[i])
+        z3 = 0.25 + archSin * 0.35 // sits slightly behind front disk in 3D perspective
+        isFront = false
+        doppler = 0.52 - c * 0.42
+      } else {
+        // True 3D Keplerian Accretion Disk (kind=0) & Polar Corona (kind=4)
+        const dx0 = c * r
+        const dz0 = s * r
+        const dy0 = pY3[i]
+        // Apply 3D camera pitch around X-axis
+        x3 = dx0
+        y3 = dy0 * cp - dz0 * sp
+        z3 = dy0 * sp + dz0 * cp
+        isFront = z3 <= 0
       }
 
-      const homeX = ox + (u * cosLT - v * sinLT) * or
-      const homeY = oy + (u * sinLT + v * cosLT) * or - scrollVel * 12 * scale
+      // Apply Gargantua cinematic diagonal roll
+      const xr = x3 * cr - y3 * sr
+      const yr = x3 * sr + y3 * cr
+      const persp = fov / (fov + z3)
 
-      let dx = diskDX[i]
-      let dy = diskDY[i]
-      let vx = diskVX[i]
-      let vy = diskVY[i]
+      const homeX = ox + xr * or * persp
+      const homeY = oy + yr * or * persp - scrollVel * 12 * scale * persp
+
+      // True 3D Event Horizon Occlusion: particles behind the black sphere are swallowed!
+      if (!isFront) {
+        const odx = homeX - ox
+        const ody = homeY - oy
+        if (odx * odx + ody * ody < shadowCutSq) continue
+      }
+
+      let dx = pDX[i]
+      let dy = pDY[i]
+      let vx = pVX[i]
+      let vy = pVY[i]
       let px = homeX + dx
       let py = homeY + dy
 
@@ -715,8 +657,8 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
             const d = Math.sqrt(d2)
             const wgt = 1 - d / windReach
             const w2 = wgt * wgt
-            vx += (ptrVX * 0.14 * w2 + (rx / d) * w2 * 0.5 - (ry / d) * w2 * Math.min(2.4, ptrSpeed * 0.09)) * step
-            vy += (ptrVY * 0.14 * w2 + (ry / d) * w2 * 0.5 + (rx / d) * w2 * Math.min(2.4, ptrSpeed * 0.09)) * step
+            vx += (ptrVX * 0.15 * w2 + (rx / d) * w2 * 0.5 - (ry / d) * w2 * Math.min(2.4, ptrSpeed * 0.085)) * step
+            vy += (ptrVY * 0.15 * w2 + (ry / d) * w2 * 0.5 + (rx / d) * w2 * Math.min(2.4, ptrSpeed * 0.085)) * step
           }
         }
         for (let p = 0; p < activePulses; p++) {
@@ -726,35 +668,48 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
           const delta = d - actPR[p]
           if (delta > -pulseBand && delta < pulseBand) {
             const env = (1 - Math.abs(delta) / pulseBand) * actPAmp[p]
-            vx += (rx / d) * env * 1.5 * step
-            vy += (ry / d) * env * 1.5 * step
+            vx += (rx / d) * env * 1.55 * step
+            vy += (ry / d) * env * 1.55 * step
           }
         }
         vx = (vx - dx * restoreK) * drag
         vy = (vy - dy * restoreK) * drag
         dx += vx * step
         dy += vy * step
-        diskDX[i] = dx
-        diskDY[i] = dy
-        diskVX[i] = vx
-        diskVY[i] = vy
+        pDX[i] = dx
+        pDY[i] = dy
+        pVX[i] = vx
+        pVY[i] = vy
         px = homeX + dx
         py = homeY + dy
       }
 
       if (px < -2 || py < -2 || px > w + 2 || py > h + 2) continue
 
-      // Relativistic Doppler beaming: left side approaching blazes bright, right side dims
-      const doppler = clamp01(0.5 - c * 0.45 + lensedBoost)
-      const radialFade = Math.exp(-Math.max(0, rNorm - 1.15) * 0.62)
-      const hotness = clamp01(doppler * 0.72 + (1 - Math.min(1, (rNorm - 1.05) / 1.4)) * 0.35 + Math.hypot(vx, vy) * 0.12)
-      const col = hotness > 0.7 ? palette.photon : hotness > 0.4 ? palette.champagne : palette.pewter
-      const alpha = (0.34 + 0.62 * doppler) * radialFade * (0.72 + excited * 0.28) * dim
-      const drawPx = palette.light ? plot : plotAdd
-      drawPx(data, w, h, px, py, col, alpha)
+      // Relativistic Doppler Beaming + Depth Luminosity
+      const kinetic = clamp01(Math.hypot(vx, vy) * 0.2)
+      const hot = clamp01(doppler * 0.72 + (kind === 1 ? 0.35 : (1 - Math.min(1, (r - 1.04) / 1.5)) * 0.32) + kinetic * 0.25)
+      const quietCooling = phase * 0.32
+      let col
+      if (kind === 1 && hot > 0.72) {
+        col = phase > 0.45 ? palette.icePlatinum : palette.photonWhite
+      } else if (hot > 0.76) {
+        col = palette.photonWhite
+      } else if (hot > 0.48) {
+        col = palette.champagne
+      } else if (hot > 0.24) {
+        col = palette.amber
+      } else {
+        col = palette.copper
+      }
+
+      const depthShade = clamp01(0.65 + (0.6 - z3) * 0.28)
+      const twinkle = 0.74 + 0.26 * Math.sin(time * 0.0024 + pPhase[i])
+      const alpha = pBright[i] * depthShade * twinkle * (0.58 + 0.56 * doppler) * (1 - quietCooling * 0.4) * (0.78 + excited * 0.25) * dim
+      plotFn(data, w, h, px, py, col, alpha)
     }
 
-    // Unified Title particles (affected by pointer wind, click gravity waves, and scroll infall!)
+    // 3. Unified Title particles
     const titleStiff = 0.036 * step
     const titleDamp = Math.pow(0.86, step || 1)
     for (let i = 0; i < titleCount; i++) {
@@ -807,7 +762,7 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
       }
 
       const col = flash > 0.25 ? palette.champagne : palette.ink
-      plot(data, w, h, x, y, col, clamp01(0.9 + flash) * (1 - 0.92 * q) * dim)
+      plotFn(data, w, h, x, y, col, clamp01(0.92 + flash) * (1 - 0.92 * q) * dim)
     }
 
     ctx.putImageData(image, 0, 0)
