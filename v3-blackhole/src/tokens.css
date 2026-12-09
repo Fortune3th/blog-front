@@ -1,9 +1,0 @@
-/* V3 · HORIZON — Monochrome Silver & Warm Champagne Whisper */
-:root {
-  --accent: #dfd2be;
-  --accent-dim: rgba(223, 210, 190, 0.14);
-}
-html[data-theme='light'] {
-  --accent: #3d352d;
-  --accent-dim: rgba(61, 53, 45, 0.1);
-}
