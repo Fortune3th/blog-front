@@ -207,6 +207,7 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
   let pX3 = new Float32Array(0)
   let pY3 = new Float32Array(0)
   let pZ3 = new Float32Array(0)
+  let pAng = new Float32Array(0)
   let pSpin = new Float32Array(0) // per-particle slow angular drift
   let pDX = new Float32Array(0) // inertial displacement
   let pDY = new Float32Array(0)
@@ -332,6 +333,7 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
     pX3 = new Float32Array(cloudCount)
     pY3 = new Float32Array(cloudCount)
     pZ3 = new Float32Array(cloudCount)
+    pAng = new Float32Array(cloudCount)
     pSpin = new Float32Array(cloudCount)
     pDX = new Float32Array(cloudCount)
     pDY = new Float32Array(cloudCount)
@@ -341,16 +343,24 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
     pPhase = new Float32Array(cloudCount)
     pZone = new Uint8Array(cloudCount)
 
-    // Pre-generate 44 3D filament knot attractors around the torus so particles naturally
-    // weave into organic cometary globules & wispy tendrils (just like JWST M57!)
+    // Pre-generate 44 3D filament knot attractors around an irregular scalloped M57 contour
+    const scallopedShape = (a) =>
+      1 +
+      0.13 * Math.sin(a * 2 - 0.5) +
+      0.095 * Math.cos(a * 3 + 0.8) +
+      0.075 * Math.sin(a * 5 + 1.4) +
+      0.055 * Math.cos(a * 7 - 0.9) +
+      0.035 * Math.sin(a * 11 + 0.3)
+
     const knotCount = 44
     const knotAng = new Float32Array(knotCount)
     const knotZ = new Float32Array(knotCount)
     const knotR = new Float32Array(knotCount)
     for (let k = 0; k < knotCount; k++) {
-      knotAng[k] = (k / knotCount) * TAU + (hash(k * 9 + 1) - 0.5) * 0.14
-      knotZ[k] = (hash(k * 9 + 2) - 0.5) * 0.88
-      knotR[k] = 0.88 + (hash(k * 9 + 3) - 0.5) * 0.16
+      const a = (k / knotCount) * TAU + (hash(k * 9 + 1) - 0.5) * 0.16
+      knotAng[k] = a
+      knotZ[k] = (hash(k * 9 + 2) - 0.5) * 0.92
+      knotR[k] = (0.86 + (hash(k * 9 + 3) - 0.5) * 0.2) * scallopedShape(a)
     }
 
     for (let i = 0; i < cloudCount; i++) {
@@ -363,6 +373,7 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
       let x3 = 0
       let y3 = 0
       let z3 = 0
+      let angOut = 0
       let zone = 2
       let bright = 0.5
       let spin = 0.000045
@@ -371,60 +382,58 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
         // --- 3D Luminous Hollow Interior Cavity (Cobalt core -> Emerald-teal wisps) ---
         const ang = u1 * TAU
         const rad = Math.pow(u2, 0.72) * 0.78
-        const lobe = 1 + 0.08 * Math.sin(ang * 3 + 0.7)
+        const lobe = scallopedShape(ang) * 0.96
         x3 = Math.cos(ang) * rad * lobe
         y3 = Math.sin(ang) * rad * 0.82 * lobe
-        // Full 3D interior volume depth!
         z3 = (u3 + u4 - 1) * 0.72
+        angOut = ang
         zone = rad < 0.44 ? 0 : 1
         bright = 0.24 + 0.36 * (rad / 0.78)
         spin = -0.000035 * (0.6 + u4 * 0.8)
       } else if (pick < 0.78) {
-        // --- 3D Sculpted Hollow Barrel-Torus Filamental Shell (with clumpy JWST knots!) ---
+        // --- 3D Sculpted Hollow Barrel-Torus Filamental Shell (irregular scalloped lobes!) ---
         const k = (hash(i * 11 + 6) * knotCount) | 0
-        // Cluster softly around organic 3D knots + continuous barrel wrap
         const gaussA = (u1 + u2 - 1) * 0.22
         const ang = knotAng[k] + gaussA
-        // Toroidal cross-section angle (gives genuine 3D tube thickness!)
         const phi = u3 * TAU
-        const tubeR = (0.08 + Math.pow(u4, 1.4) * 0.22)
-        const organic = 1 + 0.075 * Math.sin(ang * 2 - 0.4) + 0.045 * Math.cos(ang * 5 + 1.2)
-        const rad = (knotR[k] + Math.cos(phi) * tubeR) * organic
+        const tubeR = 0.08 + Math.pow(u4, 1.4) * 0.24
+        const rad = knotR[k] + Math.cos(phi) * tubeR
 
         x3 = Math.cos(ang) * rad
         y3 = Math.sin(ang) * rad * 0.8
-        // Barrel stretches deeply along Z so 3D mouse rotation reveals the hollow tunnel!
         z3 = knotZ[k] * 0.55 + Math.sin(phi) * 0.48
+        angOut = ang
 
         if (rad < 0.82) {
-          zone = 1 // inner teal-gold collision edge
+          zone = 1
           bright = 0.42 + u4 * 0.35
-        } else if (rad < 1.03) {
-          zone = u4 > 0.45 ? 3 : 2 // incandescent ivory + warm gold shell knots
-          bright = 0.52 + (1 - Math.abs(rad - 0.93) / 0.12) * 0.45
+        } else if (rad < 1.05) {
+          zone = u4 > 0.45 ? 3 : 2
+          bright = 0.52 + (1 - Math.abs(rad - 0.93) / 0.14) * 0.45
         } else {
-          zone = 4 // outer fiery H-alpha coral shock rim
+          zone = 4
           bright = 0.38 + u4 * 0.42
         }
         spin = 0.000045 * (0.7 + u2 * 0.6)
       } else {
-        // --- 3D Radial Outer Halo Spikes & Scattered Stardust Filaments ---
-        // Cluster into ~26 radial rays shooting outward in 3D
-        const rayIdx = Math.floor(u1 * 26)
-        const ang = (rayIdx / 26) * TAU + (u2 - 0.5) * 0.14
-        const rad = 1.06 + Math.pow(u3, 1.45) * 0.92
-        const organic = 1 + 0.07 * Math.sin(ang * 2 - 0.4)
-        x3 = Math.cos(ang) * rad * organic
-        y3 = Math.sin(ang) * rad * 0.8 * organic
+        // --- 3D Radial Outer Halo Spikes & Ragged Filaments ---
+        const rayIdx = Math.floor(u1 * 28)
+        const ang = (rayIdx / 28) * TAU + (u2 - 0.5) * 0.16
+        const rayLen = 0.65 + 0.65 * hash(rayIdx * 31 + 7)
+        const rad = (1.04 + Math.pow(u3, 1.45) * 0.92 * rayLen) * scallopedShape(ang)
+        x3 = Math.cos(ang) * rad
+        y3 = Math.sin(ang) * rad * 0.8
         z3 = (u4 - 0.5) * 1.15 * (rad - 0.85)
+        angOut = ang
         zone = rad < 1.32 && u2 > 0.4 ? 4 : 5
-        bright = (1 - (rad - 1.06) / 0.95) * 0.48
+        bright = (1 - Math.min(1, (rad - 1.04) / 1.05)) * 0.5
         spin = 0.000025 * (0.6 + u4 * 0.8)
       }
 
       pX3[i] = x3
       pY3[i] = y3
       pZ3[i] = z3
+      pAng[i] = angOut
       pSpin[i] = spin
       pBright[i] = bright
       pPhase[i] = hash(i * 17) * TAU
@@ -648,6 +657,10 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
     const pulseBand = 28 * scale
     const radScale = or * breathe
 
+    const tMorph1 = time * 0.00032
+    const tMorph2 = time * 0.00021
+    const tMorph3 = time * 0.00046
+
     for (let i = 0; i < cloudCount; i++) {
       // Gentle differential drift in the 3D barrel's X-Y plane
       let x0 = pX3[i]
@@ -655,6 +668,7 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
       let z0 = pZ3[i]
       if (dt > 0) {
         const dAng = pSpin[i] * dt * boost
+        pAng[i] += dAng
         const cd = Math.cos(dAng)
         const sd = Math.sin(dAng)
         const nx = x0 * cd - y0 * sd
@@ -662,6 +676,20 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
         pX3[i] = x0 = nx
         pY3[i] = y0 = ny
       }
+
+      // Slow periodic boundary undulation (living multi-harmonic plasma lobes!)
+      const a = pAng[i]
+      const z = pZone[i]
+      const amp = z >= 4 ? 1.35 : z === 0 || z === 1 ? 0.68 : 1.0
+      const morph =
+        1 +
+        amp *
+          (0.085 * Math.sin(a * 3 + tMorph1) +
+            0.058 * Math.cos(a * 5 - tMorph2) +
+            0.038 * Math.sin(a * 7 + tMorph3) +
+            0.028 * Math.cos(a * 2 - tMorph1 * 0.65))
+      x0 *= morph
+      y0 *= morph
 
       // 3D Roll -> Yaw -> Pitch rotation
       const xr = x0 * cr - y0 * sr
