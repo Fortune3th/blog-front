@@ -1,0 +1,78 @@
+/* ==========================================================================
+   UMBRA / 日蚀与沙海 — Design Tokens
+   Obsidian & Warm Sand Palette + Pixel HUD × Editorial Serif Typography
+   ========================================================================== */
+
+:root {
+  /* Fonts */
+  --font-display: 'Exo 2', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-pixel: 'Silkscreen', 'JetBrains Mono', ui-monospace, monospace;
+  --font-serif: 'Newsreader', 'Noto Serif SC', 'Songti SC', 'STSong', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Dark Theme (Totality / 蚀夜) — Default */
+  --bg-page: #09080a;
+  --bg-surface: rgba(12, 11, 14, 0.84);
+  --bg-surface-solid: #0c0b0e;
+  --bg-elevated: rgba(24, 21, 26, 0.92);
+  --bg-code: #141217;
+
+  --text-primary: #eae3d7;
+  --text-heading: #f5efe4;
+  --text-secondary: #a1988b;
+  --text-muted: #70685e;
+
+  --accent: #e8b566;
+  --accent-soft: rgba(232, 181, 102, 0.22);
+  --accent-strong: #f4cb84;
+  --emphasis: #e27858;
+
+  --border-dashed: rgba(234, 227, 215, 0.14);
+  --border-subtle: rgba(234, 227, 215, 0.09);
+  --border-strong: rgba(234, 227, 215, 0.28);
+  --rule-color: rgba(178, 168, 152, 0.45);
+  --focus-ring: rgba(232, 181, 102, 0.75);
+
+  --shadow-card: 0 24px 56px -18px rgba(0, 0, 0, 0.72);
+  --shadow-modal: 0 30px 90px -12px rgba(0, 0, 0, 0.85);
+
+  /* Layout Metrics */
+  --measure-reading: 44rem;
+  --container-max: 66rem;
+  --radius-sm: 4px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  /* Dynamic Scene Defaults (updated by eclipse-engine.js) */
+  --dune-angle: -0.46rad;
+  --sub-x: 68%;
+  --sub-y: 78%;
+}
+
+html[data-theme='light'] {
+  /* Light Theme (Alabaster Noon / 白昼沙纸) */
+  --bg-page: #f4f1ea;
+  --bg-surface: rgba(244, 241, 234, 0.88);
+  --bg-surface-solid: #f4f1ea;
+  --bg-elevated: rgba(236, 231, 220, 0.96);
+  --bg-code: #ebe6db;
+
+  --text-primary: #1f1d1a;
+  --text-heading: #12110f;
+  --text-secondary: #5e584f;
+  --text-muted: #847c70;
+
+  --accent: #a65d24;
+  --accent-soft: rgba(166, 93, 36, 0.16);
+  --accent-strong: #854616;
+  --emphasis: #b43c24;
+
+  --border-dashed: rgba(31, 29, 26, 0.2);
+  --border-subtle: rgba(31, 29, 26, 0.11);
+  --border-strong: rgba(31, 29, 26, 0.38);
+  --rule-color: rgba(88, 80, 68, 0.42);
+  --focus-ring: rgba(166, 93, 36, 0.75);
+
+  --shadow-card: 0 22px 46px -20px rgba(42, 32, 18, 0.2);
+  --shadow-modal: 0 28px 70px -15px rgba(28, 22, 14, 0.28);
+}

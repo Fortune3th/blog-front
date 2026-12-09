@@ -1,0 +1,66 @@
+/* PLUTO / 冥王星 — Design Tokens (Nitrogen Ice + Tholin Rust + Blue Haze) */
+:root {
+  --font-display: 'Exo 2', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-pixel: 'Silkscreen', 'JetBrains Mono', ui-monospace, monospace;
+  --font-serif: 'Newsreader', 'Noto Serif SC', 'Songti SC', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --bg-page: #05070c;
+  --bg-surface: rgba(9, 12, 20, 0.84);
+  --bg-surface-solid: #090c14;
+  --bg-code: #101521;
+
+  --text-primary: #eae6de;
+  --text-heading: #f7f3eb;
+  --text-secondary: #98a3b4;
+  --text-muted: #667285;
+
+  /* New Horizons Signature: Electric Nitrogen Blue + Warm Tholin Rust */
+  --accent: #6eb8ff;
+  --accent-soft: rgba(110, 184, 255, 0.19);
+  --accent-strong: #a8d4ff;
+  --warm: #d4895c;
+  --emphasis: #d26e4e;
+
+  --border-dashed: rgba(212, 226, 244, 0.15);
+  --border-subtle: rgba(212, 226, 244, 0.09);
+  --border-strong: rgba(212, 226, 244, 0.3);
+  --rule-color: rgba(154, 172, 198, 0.42);
+  --focus-ring: rgba(110, 184, 255, 0.8);
+
+  --shadow-card: 0 24px 56px -18px rgba(0, 0, 0, 0.8);
+  --shadow-modal: 0 30px 90px -12px rgba(0, 0, 0, 0.88);
+  --measure-reading: 42rem;
+  --container-max: 64rem;
+  --radius-sm: 4px;
+  --radius-md: 10px;
+  --sub-x: 72%;
+  --sub-y: 80%;
+}
+
+html[data-theme='light'] {
+  --bg-page: #eff2f5;
+  --bg-surface: rgba(239, 242, 245, 0.88);
+  --bg-surface-solid: #eff2f5;
+  --bg-code: #e3e8ee;
+
+  --text-primary: #1a222c;
+  --text-heading: #0e141c;
+  --text-secondary: #4c5868;
+  --text-muted: #728094;
+
+  --accent: #2266a8;
+  --accent-soft: rgba(34, 102, 168, 0.14);
+  --accent-strong: #16487a;
+  --warm: #a85634;
+  --emphasis: #a84230;
+
+  --border-dashed: rgba(26, 34, 44, 0.2);
+  --border-subtle: rgba(26, 34, 44, 0.1);
+  --border-strong: rgba(26, 34, 44, 0.36);
+  --rule-color: rgba(68, 82, 102, 0.42);
+  --focus-ring: rgba(34, 102, 168, 0.8);
+
+  --shadow-card: 0 22px 46px -20px rgba(18, 28, 44, 0.18);
+  --shadow-modal: 0 28px 70px -15px rgba(18, 28, 44, 0.25);
+}

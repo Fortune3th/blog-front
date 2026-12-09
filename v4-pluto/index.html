@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PLUTO — 细像素冥王星</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Exo+2:wght@500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:wght@400;500&family=Noto+Serif+SC:wght@400;600&family=Silkscreen:wght@400&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./src/tokens.css" />
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <canvas id="particle-cursor" class="particle-cursor" aria-hidden="true"></canvas>
+    <canvas id="layer-base" class="scene-layer" aria-hidden="true"></canvas>
+    <div id="layer-orb" class="nebula-sprite-host" aria-hidden="true">
+      <canvas id="layer-orb-from" class="nebula-sprite-canvas"></canvas>
+      <canvas id="layer-orb-to" class="nebula-sprite-canvas nebula-sprite-to"></canvas>
+      <canvas id="layer-orb-surface" class="nebula-sprite-canvas"></canvas>
+    </div>
+    <canvas id="layer-particles" class="scene-layer" aria-hidden="true"></canvas>
+
+    <div id="orb-nav-anchor" class="nebula-nav-anchor">
+      <div id="orb-nav-group" class="nebula-nav-group" data-open="false" data-compact="false">
+        <button id="orb-nav-trigger" type="button" class="nebula-nav-trigger" aria-expanded="false" aria-controls="orb-nav-ring" aria-label="轨道导航"></button>
+        <span class="nebula-nav-hint" aria-hidden="true">ORBIT</span>
+        <nav id="orb-nav-ring" class="nebula-nav-ring" aria-label="Site"></nav>
+      </div>
+    </div>
+
+    <div class="utility-cluster">
+      <div id="progress-readout" class="progress-readout" data-visible="false">
+        <span id="progress-glyph"></span><span>PLUTO</span><span id="progress-value">000%</span>
+      </div>
+      <button id="search-trigger" type="button" class="utility-btn">⌘K</button>
+      <button id="theme-toggle" type="button" class="utility-btn">ATLAS</button>
+    </div>
+
+    <main id="app-main" class="site-main" data-mode="home"></main>
+
+    <footer class="container site-footer">
+      <div class="pixel-rule"></div>
+      <div class="footer-meta-bar" style="padding-top:1.4rem;">
+        <a href="#/" class="footer-wordmark"><span id="footer-glyph"></span><span>PLUTO</span></a>
+        <div class="footer-links">
+          <a href="#/">HOME</a><a href="#/essays">NOTES</a><a href="#/about">INFO</a>
+        </div>
+      </div>
+    </footer>
+
+    <div id="search-backdrop" class="search-backdrop" data-open="false" role="dialog" aria-modal="true">
+      <div class="search-panel">
+        <div class="search-input-row">
+          <span id="search-glyph"></span>
+          <input id="search-input" class="search-input" type="text" autocomplete="off" placeholder="Search…" />
+          <kbd class="search-kbd">ESC</kbd>
+        </div>
+        <div class="pixel-rule"></div>
+        <div id="search-results" class="search-results"></div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>

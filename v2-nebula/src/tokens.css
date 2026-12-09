@@ -1,0 +1,80 @@
+/* ==========================================================================
+   LYRA / M57 环状星云 — Design Tokens
+   JWST Ring Nebula Palette (Deep Void, Ionized Teal, H-Alpha Coral, Gold)
+   + Fine-Grain Pixel HUD × Editorial Serif Typography
+   ========================================================================== */
+
+:root {
+  /* Fonts */
+  --font-display: 'Exo 2', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-pixel: 'Silkscreen', 'JetBrains Mono', ui-monospace, monospace;
+  --font-serif: 'Newsreader', 'Noto Serif SC', 'Songti SC', 'STSong', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Dark Theme (NIRCam Deep Field / 深空观测) — Default */
+  --bg-page: #05060a;
+  --bg-surface: rgba(8, 10, 16, 0.84);
+  --bg-surface-solid: #080a10;
+  --bg-elevated: rgba(14, 18, 28, 0.94);
+  --bg-code: #0d111a;
+
+  --text-primary: #e6e4de;
+  --text-heading: #f5f3ed;
+  --text-secondary: #9aa3b2;
+  --text-muted: #687385;
+
+  /* Authentic M57 Emission Signals: O-III Ionized Teal + H-Alpha Coral-Gold */
+  --accent: #5cd6c2;
+  --accent-soft: rgba(92, 214, 194, 0.19);
+  --accent-strong: #8cf0de;
+  --warm: #e69d5c;
+  --emphasis: #eb6d65;
+
+  --border-dashed: rgba(210, 224, 240, 0.15);
+  --border-subtle: rgba(210, 224, 240, 0.09);
+  --border-strong: rgba(210, 224, 240, 0.3);
+  --rule-color: rgba(154, 168, 190, 0.42);
+  --focus-ring: rgba(92, 214, 194, 0.8);
+
+  --shadow-card: 0 24px 56px -18px rgba(0, 0, 0, 0.78);
+  --shadow-modal: 0 30px 90px -12px rgba(0, 0, 0, 0.88);
+
+  /* Layout */
+  --measure-reading: 44rem;
+  --container-max: 66rem;
+  --radius-sm: 4px;
+  --radius-md: 10px;
+
+  /* Dynamic Scene Anchors (updated by nebula-engine.js) */
+  --sub-x: 68%;
+  --sub-y: 78%;
+}
+
+html[data-theme='light'] {
+  /* Light Theme (Celestial Star Chart / 古董星图纸) */
+  --bg-page: #f3f1e9;
+  --bg-surface: rgba(243, 241, 233, 0.88);
+  --bg-surface-solid: #f3f1e9;
+  --bg-elevated: rgba(235, 231, 220, 0.96);
+  --bg-code: #e8e4d7;
+
+  --text-primary: #1c222b;
+  --text-heading: #10151c;
+  --text-secondary: #4e5968;
+  --text-muted: #758090;
+
+  --accent: #186b7a;
+  --accent-soft: rgba(24, 107, 122, 0.14);
+  --accent-strong: #0e4e5c;
+  --warm: #b5602e;
+  --emphasis: #b63b38;
+
+  --border-dashed: rgba(24, 34, 48, 0.2);
+  --border-subtle: rgba(24, 34, 48, 0.11);
+  --border-strong: rgba(24, 34, 48, 0.36);
+  --rule-color: rgba(58, 72, 92, 0.4);
+  --focus-ring: rgba(24, 107, 122, 0.8);
+
+  --shadow-card: 0 22px 46px -20px rgba(18, 28, 42, 0.18);
+  --shadow-modal: 0 28px 70px -15px rgba(18, 28, 42, 0.26);
+}
