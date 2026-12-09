@@ -1,63 +1,9 @@
-/* HORIZON / 黑洞 — Design Tokens (Doppler Amber + Photon Ivory + Obsidian) */
+/* V3 · HORIZON — Monochrome Silver & Warm Champagne Whisper */
 :root {
-  --font-display: 'Exo 2', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-pixel: 'Silkscreen', 'JetBrains Mono', ui-monospace, monospace;
-  --font-serif: 'Newsreader', 'Noto Serif SC', 'Songti SC', Georgia, serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-
-  --bg-page: #040305;
-  --bg-surface: rgba(8, 7, 10, 0.84);
-  --bg-surface-solid: #08070a;
-  --bg-code: #100e13;
-
-  --text-primary: #eae4dc;
-  --text-heading: #faf5ee;
-  --text-secondary: #9c9288;
-  --text-muted: #696058;
-
-  --accent: #f2a44c;
-  --accent-soft: rgba(242, 164, 76, 0.2);
-  --accent-strong: #ffd28a;
-  --emphasis: #e2623c;
-
-  --border-dashed: rgba(240, 226, 208, 0.14);
-  --border-subtle: rgba(240, 226, 208, 0.09);
-  --border-strong: rgba(240, 226, 208, 0.3);
-  --rule-color: rgba(178, 162, 146, 0.42);
-  --focus-ring: rgba(242, 164, 76, 0.8);
-
-  --shadow-card: 0 24px 56px -18px rgba(0, 0, 0, 0.82);
-  --shadow-modal: 0 30px 90px -12px rgba(0, 0, 0, 0.9);
-  --measure-reading: 42rem;
-  --container-max: 64rem;
-  --radius-sm: 4px;
-  --radius-md: 10px;
-  --sub-x: 72%;
-  --sub-y: 80%;
+  --accent: #dfd2be;
+  --accent-dim: rgba(223, 210, 190, 0.14);
 }
-
 html[data-theme='light'] {
-  --bg-page: #f2efe8;
-  --bg-surface: rgba(242, 239, 232, 0.88);
-  --bg-surface-solid: #f2efe8;
-  --bg-code: #e7e2d7;
-
-  --text-primary: #1c1917;
-  --text-heading: #100e0d;
-  --text-secondary: #5a524a;
-  --text-muted: #82786e;
-
-  --accent: #b8561e;
-  --accent-soft: rgba(184, 86, 30, 0.15);
-  --accent-strong: #8c3a10;
-  --emphasis: #b43224;
-
-  --border-dashed: rgba(28, 25, 23, 0.2);
-  --border-subtle: rgba(28, 25, 23, 0.1);
-  --border-strong: rgba(28, 25, 23, 0.38);
-  --rule-color: rgba(82, 74, 66, 0.42);
-  --focus-ring: rgba(184, 86, 30, 0.8);
-
-  --shadow-card: 0 22px 46px -20px rgba(32, 22, 12, 0.2);
-  --shadow-modal: 0 28px 70px -15px rgba(24, 16, 10, 0.26);
+  --accent: #3d352d;
+  --accent-dim: rgba(61, 53, 45, 0.1);
 }

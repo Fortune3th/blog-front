@@ -1,65 +1,53 @@
 // ============================================================================
-// PLUTO / 冥王星 — Fine-Grain 2px Pixel-Art New Horizons Engine
-//   - Tombaugh Regio (Heart-shaped bright nitrogen-ice basin, Sputnik Planitia)
-//   - Cthulhu Macula (Deep rusty-brown tholin equatorial dark terrain)
-//   - Sapphire-blue thin nitrogen atmosphere haze rim around the limb
-//   - State A (Daylight Portrait) -> State B (Backlit Blue-Ring Departure Shot!)
-//   - Live orbiting Charon companion moon + Kuiper Belt ice dust
+// V4 · PLUTO — Monumental 1px Fine-Grain Silver-Frost New Horizons Engine
+//   - Huge cropped upper-left limb showcasing Tombaugh Regio heart on sunlit face
+//   - Restrained pewter/ivory/umber palette + whisper-thin glacial blue N2 rim
+//   - State A (Daylight Tombaugh Heart) -> State B (Backlit Blue-Ring Departure)
+//   - Distant silver pearl Charon + 90-bucket in-place frost shimmer
 // ============================================================================
 
 const PALETTES = {
   dark: {
     light: false,
-    bg: [5, 7, 12],
-    nightSide: [10, 13, 22],
-    tholinDark: [68, 30, 24],
-    tholinRust: [128, 58, 40],
-    ochreMid: [188, 126, 86],
-    creamTan: [224, 190, 154],
-    nitrogenIce: [244, 240, 232],
-    iceTint: [204, 220, 236],
-    hazeBright: [122, 198, 255],
-    hazeDeep: [44, 104, 188],
-    charonBody: [158, 152, 148],
-    charonPole: [124, 62, 46],
-    star: [208, 220, 242],
-    ink: [242, 238, 230],
+    bg: [7, 7, 10],
+    disc: [11, 12, 16],
+    umber: [58, 46, 44],
+    pewter: [132, 124, 118],
+    bone: [204, 198, 190],
+    frost: [238, 240, 244],
+    hazeBright: [162, 206, 244],
+    hazeDeep: [66, 102, 148],
+    star: [212, 218, 228],
+    ink: [238, 238, 234],
   },
   light: {
     light: true,
-    bg: [239, 242, 245],
-    nightSide: [32, 40, 56],
-    tholinDark: [96, 40, 32],
-    tholinRust: [148, 72, 48],
-    ochreMid: [192, 136, 94],
-    creamTan: [222, 196, 166],
-    nitrogenIce: [248, 246, 240],
-    iceTint: [186, 206, 228],
-    hazeBright: [42, 114, 188],
-    hazeDeep: [96, 156, 214],
-    charonBody: [112, 114, 122],
-    charonPole: [132, 62, 46],
-    star: [88, 102, 124],
-    ink: [24, 32, 44],
+    bg: [246, 245, 242],
+    disc: [236, 235, 231],
+    umber: [46, 42, 42],
+    pewter: [108, 104, 100],
+    bone: [176, 172, 166],
+    frost: [228, 230, 234],
+    hazeBright: [44, 82, 122],
+    hazeDeep: [128, 154, 182],
+    star: [96, 102, 112],
+    ink: [24, 26, 30],
   },
 }
 
-const PIXEL_SIZE_DESKTOP = 2
-const PIXEL_SIZE_MOBILE = 1.75
-const MAX_TITLE_PARTICLES = 15_000
-const POINTER_RADIUS = 38
+const MAX_BUFFER_PIXELS = 1_500_000
+const MAX_TITLE_PARTICLES = 28_000
+const POINTER_RADIUS = 64
 const TAU = Math.PI * 2
 const BAYER_4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
 
 const SURFACE_BUCKETS = 90
 const SURFACE_TICK_MS = 1000 / 60
-const SURFACE_PHASE_STEP = 0.025
-const WAVE_SLOTS = 8
-const WAVE_LIFE = 2000
+const SURFACE_PHASE_STEP = 0.02
 const TITLE_TEXT = 'PLUTO'
 
-function hash(value) {
-  let t = value >>> 0
+function hash(v) {
+  let t = v >>> 0
   t = Math.imul(t ^ (t >>> 16), 2146121005)
   t = Math.imul(t ^ (t >>> 15), 2221713035)
   return ((t ^ (t >>> 16)) >>> 0) / 4294967296
@@ -69,8 +57,8 @@ function pixelHash(x, y, seed) {
   return hash(Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ seed)
 }
 
-function smoothstep(edge0, edge1, x) {
-  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)))
+function smoothstep(e0, e1, x) {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)))
   return t * t * (3 - 2 * t)
 }
 
@@ -99,47 +87,38 @@ function valueNoise(x, y, seed = 0x51ed) {
 
 function fbm(x, y, seed = 0x51ed) {
   return (
-    valueNoise(x, y, seed) * 0.56 +
-    valueNoise(x * 2.06, y * 2.06, seed + 17) * 0.29 +
-    valueNoise(x * 4.18, y * 4.18, seed + 37) * 0.15
+    valueNoise(x, y, seed) * 0.55 +
+    valueNoise(x * 2.05, y * 2.05, seed + 17) * 0.3 +
+    valueNoise(x * 4.14, y * 4.14, seed + 37) * 0.15
   )
 }
 
-function ditherPick(a, b, t, bayer) {
-  return clamp01(t) > bayer ? b : a
+function mix(a, b, t) {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
-function writePixel(data, idx, color, alpha = 1) {
-  data[idx] = color[0]
-  data[idx + 1] = color[1]
-  data[idx + 2] = color[2]
-  data[idx + 3] = Math.round(clamp01(alpha) * 255)
-}
-
-function plot(data, width, height, x, y, color, alpha) {
+function plot(data, w, h, x, y, col, alpha) {
   const ix = Math.floor(x + 0.5)
   const iy = Math.floor(y + 0.5)
-  if (ix < 0 || iy < 0 || ix >= width || iy >= height || alpha <= 0.02) return
-  const idx = (iy * width + ix) * 4
+  if (ix < 0 || iy < 0 || ix >= w || iy >= h || alpha <= 0.015) return
+  const idx = (iy * w + ix) * 4
   const a = alpha > 1 ? 1 : alpha
   const under = data[idx + 3] / 255
   const out = a + under * (1 - a)
   const k = a / out
-  data[idx] += (color[0] - data[idx]) * k
-  data[idx + 1] += (color[1] - data[idx + 1]) * k
-  data[idx + 2] += (color[2] - data[idx + 2]) * k
+  data[idx] += (col[0] - data[idx]) * k
+  data[idx + 1] += (col[1] - data[idx + 1]) * k
+  data[idx + 2] += (col[2] - data[idx + 2]) * k
   data[idx + 3] = out * 255
 }
 
-// ============================================================================
-// Procedural New Horizons Pluto Pixel Renderer
-//   variant = 'daylight': Full sunlit face showing Tombaugh Heart + Cthulhu Rust + Blue Haze
-//   variant = 'backlit':  Iconic departure eclipse — dark disc rimmed by glowing blue N2 haze!
-// ============================================================================
-function renderPluto(target, size, cx, cy, radius, variant, palette, energyOut, zoneOut) {
+// 1px photographic mezzotint Pluto renderer
+function renderPlutoPlate(target, size, cx, cy, radius, variant, palette, energyOut, zoneOut) {
   const isBacklit = variant === 'backlit'
-  const light = isBacklit ? normalize(-0.12, -0.08, -0.96) : normalize(0.36, -0.22, 0.9)
+  // Light aimed from lower-right so the cropped upper-left limb illuminates Tombaugh Heart!
+  const light = isBacklit ? normalize(-0.1, -0.1, -0.98) : normalize(0.46, 0.36, 0.81)
   const [lx, ly, lz] = light
+  const haloScale = Math.min(radius, 180)
 
   for (let y = 0; y < size; y++) {
     const dy = (y + 0.5 - cy) / radius
@@ -147,164 +126,107 @@ function renderPluto(target, size, cx, cy, radius, variant, palette, energyOut, 
       const dx = (x + 0.5 - cx) / radius
       const d2 = dx * dx + dy * dy
       const dist = Math.sqrt(d2)
-      if (dist > 1.38) continue
+      if (dist > 1.42) continue
 
-      const bayer = BAYER_4[(x & 3) + ((y & 3) << 2)]
-      const idx = (y * size + x) * 4
+      const noise = pixelHash(x, y, isBacklit ? 0x9b21 : 0x3c6e)
       const texel = y * size + x
+      const idx = texel * 4
 
-      // --- Exterior Electric-Blue Nitrogen Atmosphere Haze Ring ---
+      // Whisper-thin glacial blue nitrogen atmosphere haze
       if (d2 > 1.0) {
-        const outPx = (dist - 1.0) * radius
-        const limbStrength = isBacklit ? 1.18 : 0.68
-        const innerRing = Math.exp(-outPx / (isBacklit ? 3.2 : 1.9)) * limbStrength
-        const outerHaze = Math.exp(-outPx / (isBacklit ? 11.5 : 6.5)) * (isBacklit ? 0.45 : 0.18)
-        const haze = clamp01(innerRing + outerHaze)
-        if (haze > bayer * 0.62 + 0.04) {
-          const col = ditherPick(palette.hazeDeep, palette.hazeBright, smoothstep(0.18, 0.85, haze), bayer)
-          writePixel(target, idx, col, clamp01(0.35 + haze * 0.65))
-          energyOut[texel] = Math.round(haze * 225)
-          zoneOut[texel] = 3 // sapphire haze zone
+        const gap = (dist - 1.0) * radius
+        const litSide = isBacklit ? 0.92 : clamp01(0.35 + ((dx * lx + dy * ly) / dist) * 0.65)
+        const haze =
+          litSide *
+          (0.65 * Math.exp(-gap / (isBacklit ? 3.2 : 2.2)) +
+            0.2 * Math.exp(-gap / (haloScale * 0.08)) +
+            0.05 * Math.exp(-gap / (haloScale * 0.24)))
+        if (noise < haze) {
+          const col = noise < haze * 0.45 ? palette.hazeBright : palette.hazeDeep
+          target[idx] = col[0]
+          target[idx + 1] = col[1]
+          target[idx + 2] = col[2]
+          target[idx + 3] = Math.round(clamp01(0.3 + 0.6 * litSide) * 255)
+          energyOut[texel] = Math.round(clamp01(haze) * 220)
+          zoneOut[texel] = 3
         }
         continue
       }
 
-      // --- Inside Pluto's Sphere ---
+      // Inside sphere: solid dark disc base; 90-bucket surface grain brings geology alive!
       const nz = Math.sqrt(Math.max(0, 1 - d2))
       const lambert = dx * lx + dy * ly + nz * lz
-      const edgeLimb = 1 - nz // 0 at center, 1 at limb
+      const edgePx = (1 - dist) * radius
 
-      // 1. Tombaugh Regio (Iconic Heart-Shaped Bright Nitrogen Ice Basin, slightly lower-right!)
-      // Map tilted heart coordinates on front hemisphere
-      const hx = (dx - 0.16) * 2.45 + (dy - 0.08) * 0.35
-      const hy = -(dy - 0.04) * 2.55 + (dx - 0.16) * 0.32
-      const warp = (fbm(dx * 5.2 + 3.1, dy * 5.2 + 7.4, 0x31a) - 0.5) * 0.24
-      // Classic implicit heart equation: (x^2 + y^2 - 1)^3 - x^2 * y^3 <= 0
-      const a = hx * hx + hy * hy - 0.62
-      const heartField = a * a * a - hx * hx * hy * hy * hy * 1.15 + warp * 0.18
-      const inHeart = heartField < 0
+      // Razor-thin sapphire nitrogen scattering rim right on the limb
+      if (edgePx < 1.5 && (isBacklit || dx * lx + dy * ly > 0.04)) {
+        target[idx] = palette.hazeBright[0]
+        target[idx + 1] = palette.hazeBright[1]
+        target[idx + 2] = palette.hazeBright[2]
+        target[idx + 3] = 255
+        continue
+      }
 
-      // 2. Cthulhu Macula (Dark Rusty-Red Tholin Whale Band sweeping lower-left equator!)
-      const bandNoise = fbm(dx * 3.4 + 8.2, dy * 3.4 + 1.9, 0x71b)
-      const whaleShape =
-        Math.exp(-Math.pow((dy - 0.24 - (bandNoise - 0.5) * 0.28) / 0.27, 2)) *
-        smoothstep(0.32, -0.38, dx + (bandNoise - 0.5) * 0.3)
-      const inCthulhu = !inHeart && whaleShape > 0.36
+      // Base disc fill
+      target[idx] = palette.disc[0]
+      target[idx + 1] = palette.disc[1]
+      target[idx + 2] = palette.disc[2]
+      target[idx + 3] = 255
 
-      // 3. Fine surface geology noise (nitrogen convection cells + craters)
-      const geo = fbm(dx * 7.5 + 4.4, dy * 7.5 + 9.1, 0x91c)
-      const micro = valueNoise(dx * 20, dy * 20, 0xb2d)
-
-      // Backlit departure shot: dark silhouette with strong blue scattering on the limb
       if (isBacklit) {
-        const rimGlow = Math.pow(edgeLimb, 3.6) * (0.75 + 0.25 * geo)
-        if (rimGlow > bayer * 0.45 + 0.12) {
-          const col = ditherPick(palette.hazeDeep, palette.hazeBright, rimGlow, bayer)
-          writePixel(target, idx, col, 1)
-          energyOut[texel] = Math.round(rimGlow * 230)
-          zoneOut[texel] = 3
-        } else {
-          // Subtle ghost trace of Tombaugh heart in earthshine/starlight
-          const ghost = inHeart ? 0.16 : 0.04
-          const col = ditherPick(palette.nightSide, palette.hazeDeep, ghost * (0.6 + 0.4 * geo), bayer)
-          writePixel(target, idx, col, 1)
-          energyOut[texel] = inHeart ? 42 : 16
-          zoneOut[texel] = 3
-        }
-        continue
-      }
-
-      // Daylight New Horizons Portrait Shading
-      const shade = clamp01(lambert > 0 ? Math.pow(lambert, 0.72) : 0)
-      if (shade < 0.06) {
-        // Dark terminator nightside + faint blue limb scatter
-        const limbBlue = Math.pow(edgeLimb, 4.5) * 0.55
-        const col = ditherPick(palette.nightSide, palette.hazeDeep, limbBlue, bayer)
-        writePixel(target, idx, col, 1)
-        energyOut[texel] = Math.round(limbBlue * 120)
+        const rimGlow = Math.pow(1 - nz, 3.8)
+        energyOut[texel] = Math.round(clamp01(0.05 + rimGlow * 0.95) * 230)
         zoneOut[texel] = 3
         continue
       }
 
-      // Thin blue atmospheric scattering right along the sunlit limb
-      if (edgeLimb > 0.88 && edgeLimb * shade > bayer * 0.65 + 0.22) {
-        writePixel(target, idx, palette.hazeBright, 1)
-        energyOut[texel] = 210
-        zoneOut[texel] = 3
-        continue
-      }
+      // Tombaugh Regio Heart positioned on the sunlit lower-right face (dx ~ 0.34, dy ~ 0.34)
+      const hx = (dx - 0.34) * 3.1 + (dy - 0.34) * 0.42
+      const hy = -(dy - 0.34) * 3.15 + (dx - 0.34) * 0.4
+      const warp = (fbm(dx * 5.4 + 2.3, dy * 5.4 + 6.1, 0x31a) - 0.5) * 0.22
+      const a = hx * hx + hy * hy - 0.58
+      const inHeart = a * a * a - hx * hx * hy * hy * hy * 1.15 + warp * 0.16 < 0
 
-      let col
-      let zone = 2
-      if (inHeart) {
-        // Sputnik Planitia (left lobe: brighter smooth ice) vs eastern rough lobe (creamy tan)
-        const lobeBright = clamp01(shade * (hx < 0.05 ? 1.12 : 0.92) + (micro - 0.5) * 0.18)
-        if (lobeBright > 0.72) {
-          col = ditherPick(palette.iceTint, palette.nitrogenIce, (lobeBright - 0.72) / 0.28, bayer)
-        } else {
-          col = ditherPick(palette.creamTan, palette.nitrogenIce, lobeBright / 0.72, bayer)
-        }
-        zone = 1 // nitrogen ice heart
-      } else if (inCthulhu) {
-        const rustT = clamp01(shade * (0.72 + 0.45 * geo) - (whaleShape - 0.36) * 0.45)
-        if (rustT < 0.45) {
-          col = ditherPick(palette.nightSide, palette.tholinDark, rustT / 0.45, bayer)
-        } else {
-          col = ditherPick(palette.tholinDark, palette.tholinRust, (rustT - 0.45) / 0.55, bayer)
-        }
-        zone = 2 // rust tholin
-      } else {
-        // Warm northern & polar ochre-cream plains
-        const t = clamp01(shade * (0.78 + 0.38 * geo) + (micro - 0.5) * 0.14)
-        if (t > 0.72) {
-          col = ditherPick(palette.ochreMid, palette.creamTan, (t - 0.72) / 0.28, bayer)
-        } else if (t > 0.38) {
-          col = ditherPick(palette.tholinRust, palette.ochreMid, (t - 0.38) / 0.34, bayer)
-        } else {
-          col = ditherPick(palette.tholinDark, palette.tholinRust, t / 0.38, bayer)
-        }
-        zone = 2
-      }
+      // Cthulhu dark umber band adjacent to the heart
+      const geo = fbm(dx * 3.6 + 8.1, dy * 3.6 + 2.2, 0x71b)
+      const micro = valueNoise(dx * 18, dy * 18, 0xb2d)
+      const inCthulhu = !inHeart && geo < 0.44 && dy > 0.08 && dx < 0.45
 
-      writePixel(target, idx, col, 1)
-      energyOut[texel] = Math.round(clamp01(0.28 + shade * 0.72) * 235)
-      zoneOut[texel] = zone
+      const albedo = inHeart ? 1.0 : inCthulhu ? 0.34 : 0.68 * (0.85 + 0.3 * geo)
+      const lit = lambert > 0 ? albedo * Math.pow(lambert, 0.78) * (0.9 + 0.2 * micro) : 0
+      const brightness = clamp01(Math.max(lit, albedo * 0.07))
+
+      energyOut[texel] = Math.max(1, Math.round(brightness * 250))
+      zoneOut[texel] = inHeart ? 1 : inCthulhu ? 2 : 0
     }
   }
 }
 
-function sceneLayout(cssWidth, cssHeight, mode) {
-  const minSide = Math.min(cssWidth, cssHeight)
+function sceneLayout(w, h, mode) {
+  const minSide = Math.min(w, h)
   if (mode === 'page') {
-    const mobile = cssWidth < 640
-    const orb = mobile ? { x: 48, y: 46, r: 22 } : { x: 68, y: 62, r: 30 }
+    const mobile = w < 640
+    const orb = mobile ? { x: 46, y: 46, r: 24 } : { x: 64, y: 62, r: 32 }
     return { orbFrom: orb, orbTo: orb, titleCenter: { x: 0, y: 0 }, titleSize: 0 }
   }
-  if (cssWidth < 640) {
+  if (w < 640) {
     return {
-      orbFrom: { x: cssWidth * 0.5, y: cssHeight * 0.36, r: cssWidth * 0.28 },
-      orbTo: { x: cssWidth * 0.78, y: cssHeight * 0.16, r: cssWidth * 0.13 },
-      titleCenter: { x: cssWidth * 0.5, y: cssHeight * 0.75 },
-      titleSize: cssWidth * 0.11,
+      orbFrom: { x: w * 0.12, y: h * 0.1, r: w * 0.58 },
+      orbTo: { x: w * 0.76, y: h * 0.16, r: w * 0.16 },
+      titleCenter: { x: w * 0.5, y: h * 0.76 },
+      titleSize: w * 0.1,
     }
   }
+  // Monumental cropped Pluto rising from upper-left; Tombaugh Heart glows directly into frame!
   return {
-    orbFrom: {
-      x: cssWidth * 0.34,
-      y: cssHeight * 0.43,
-      r: Math.min(220, Math.max(145, minSide * 0.265)),
-    },
-    orbTo: {
-      x: cssWidth * 0.82,
-      y: cssHeight * 0.19,
-      r: Math.min(92, Math.max(58, minSide * 0.095)),
-    },
-    titleCenter: { x: cssWidth * 0.75, y: cssHeight * 0.75 },
-    titleSize: Math.min(68, Math.max(38, Math.min(cssWidth * 0.052, cssHeight * 0.076))),
+    orbFrom: { x: w * 0.11, y: h * 0.11, r: Math.max(210, minSide * 0.45) },
+    orbTo: { x: w * 0.82, y: h * 0.19, r: Math.min(125, Math.max(70, minSide * 0.12)) },
+    titleCenter: { x: w * 0.76, y: h * 0.76 },
+    titleSize: Math.min(62, Math.max(36, Math.min(w * 0.044, h * 0.068))),
   }
 }
 
-export function createPlutoScene({ layers, host, orbHost, theme = 'dark', mode = 'home', onPhaseChange }) {
+export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', mode = 'home', onPhaseChange }) {
   const ctx = layers.particles.getContext('2d')
   const baseCtx = layers.base.getContext('2d')
   const fromCtx = layers.orbFrom.getContext('2d')
@@ -317,13 +239,13 @@ export function createPlutoScene({ layers, host, orbHost, theme = 'dark', mode =
   let currentTheme = theme
   let currentMode = mode
   let palette = PALETTES[currentTheme]
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
 
-  let cssWidth = 0
-  let cssHeight = 0
-  let pixelSize = PIXEL_SIZE_DESKTOP
-  let width = 0
-  let height = 0
+  let cssW = 0
+  let cssH = 0
+  let scale = 1
+  let w = 0
+  let h = 0
   let layout = sceneLayout(1, 1, currentMode)
   let base = new Uint8ClampedArray(0)
   let image = null
@@ -346,7 +268,6 @@ export function createPlutoScene({ layers, host, orbHost, theme = 'dark', mode =
   let surfaceTick = 0
   let surfacePaintedPhase = -1
 
-  // Kuiper Belt ice dust particles
   let dustCount = 0
   let dustTheta = new Float32Array(0)
   let dustFrac = new Float32Array(0)
@@ -366,17 +287,7 @@ export function createPlutoScene({ layers, host, orbHost, theme = 'dark', mode =
   let titleVX = new Float32Array(0)
   let titleVY = new Float32Array(0)
   let titleSeed = new Float32Array(0)
-  let titleSeed2 = new Float32Array(0)
   let titleVersion = 0
-
-  const waveX = new Float32Array(WAVE_SLOTS)
-  const waveY = new Float32Array(WAVE_SLOTS)
-  const waveBirth = new Float64Array(WAVE_SLOTS).fill(-1e9)
-  const activeX = new Float32Array(WAVE_SLOTS)
-  const activeY = new Float32Array(WAVE_SLOTS)
-  const activeFront = new Float32Array(WAVE_SLOTS)
-  const activeAmp = new Float32Array(WAVE_SLOTS)
-  let waveNext = 0
 
   let scroll = 0
   let scrollTarget = 0
@@ -387,74 +298,48 @@ export function createPlutoScene({ layers, host, orbHost, theme = 'dark', mode =
   let frame = null
   let resizeTimer = null
   let lastTime = 0
-  let lastReportedPhase = -1
+  let lastPhaseOut = -1
 
   const readScroll = () =>
     currentMode === 'home'
-      ? window.scrollY / Math.max(1, cssHeight)
+      ? window.scrollY / Math.max(1, cssH)
       : window.scrollY / Math.max(1, document.documentElement.scrollHeight - window.innerHeight)
 
   const updateOrb = () => {
     const e = currentMode === 'home' ? smoothstep(0, 1.05, scroll) : 0
-    const { orbFrom: from, orbTo: to } = layout
-    ox = (from.x + (to.x - from.x) * e) / pixelSize
-    oy = (from.y + (to.y - from.y) * e - Math.sin(Math.PI * e) * cssHeight * 0.05) / pixelSize
-    or = (from.r + (to.r - from.r) * e) / pixelSize
+    const { orbFrom: f, orbTo: t } = layout
+    ox = (f.x + (t.x - f.x) * e) * scale
+    oy = (f.y + (t.y - f.y) * e - Math.sin(Math.PI * e) * cssH * 0.05) * scale
+    or = (f.r + (t.r - f.r) * e) * scale
     phase = currentMode === 'home' ? e : clamp01(scroll)
 
-    if (onPhaseChange && Math.abs(phase - lastReportedPhase) > 0.004) {
-      lastReportedPhase = phase
+    if (onPhaseChange && Math.abs(phase - lastPhaseOut) > 0.004) {
+      lastPhaseOut = phase
       onPhaseChange(phase, currentMode)
     }
 
     const key = `${ox | 0},${oy | 0},${or | 0}`
     if (key === lastCssOrb) return
     lastCssOrb = key
-    orbHost.style.setProperty('--orb-x', `${ox * pixelSize}px`)
-    orbHost.style.setProperty('--orb-y', `${oy * pixelSize}px`)
-    orbHost.style.setProperty('--orb-r', `${or * pixelSize}px`)
-    orbHost.style.setProperty('--orb-side', ox < width / 2 ? '1' : '-1')
-  }
-
-  const buildParticles = () => {
-    const area = Math.min(1.2, Math.max(0.5, (cssWidth * cssHeight) / 1_100_000))
-    dustCount = Math.round((currentMode === 'home' ? 1800 : 620) * area)
-    dustTheta = new Float32Array(dustCount)
-    dustFrac = new Float32Array(dustCount)
-    dustSpeed = new Float32Array(dustCount)
-    dustPhase = new Float32Array(dustCount)
-    for (let i = 0; i < dustCount; i++) {
-      dustTheta[i] = hash(i * 5 + 1) * TAU
-      dustFrac[i] = Math.pow(hash(i * 5 + 2), 1.9)
-      dustSpeed[i] = 0.00006 * (0.7 + 0.6 * hash(i * 5 + 3))
-      dustPhase[i] = hash(i * 11) * TAU
-    }
-
-    starCount = Math.round(310 * area)
-    starX = new Float32Array(starCount)
-    starY = new Float32Array(starCount)
-    starPhase = new Float32Array(starCount)
-    for (let i = 0; i < starCount; i++) {
-      starX[i] = hash(i * 3 + 101) * width
-      starY[i] = hash(i * 3 + 102) * height
-      starPhase[i] = hash(i * 3 + 103) * TAU
-    }
+    orbHost.style.setProperty('--orb-x', `${ox / scale}px`)
+    orbHost.style.setProperty('--orb-y', `${oy / scale}px`)
+    orbHost.style.setProperty('--orb-r', `${or / scale}px`)
+    orbHost.style.setProperty('--orb-side', ox < w / 2 ? '1' : '-1')
   }
 
   const buildBase = () => {
-    base = new Uint8ClampedArray(width * height * 4)
+    base = new Uint8ClampedArray(w * h * 4)
     const { bg, star } = palette
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const idx = (y * width + x) * 4
-        const grain = (pixelHash(x, y, 0x77) - 0.5) * (palette.light ? 5 : 3)
-        base[idx] = clamp01((bg[0] + grain) / 255) * 255
-        base[idx + 1] = clamp01((bg[1] + grain) / 255) * 255
-        base[idx + 2] = clamp01((bg[2] + grain) / 255) * 255
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4
+        const g = (pixelHash(x, y, 0x77) - 0.5) * (palette.light ? 5 : 3.2)
+        base[idx] = bg[0] + g
+        base[idx + 1] = bg[1] + g
+        base[idx + 2] = bg[2] + g
         base[idx + 3] = 255
-
-        if (pixelHash(x, y, 0x5a) < 0.002) {
-          const s = 0.22 + pixelHash(x, y, 0x5b) * 0.68
+        if (pixelHash(x, y, 0x5a) < 0.00095) {
+          const s = 0.22 + pixelHash(x, y, 0x5b) * 0.58
           base[idx] += (star[0] - base[idx]) * s
           base[idx + 1] += (star[1] - base[idx + 1]) * s
           base[idx + 2] += (star[2] - base[idx + 2]) * s
@@ -464,10 +349,10 @@ export function createPlutoScene({ layers, host, orbHost, theme = 'dark', mode =
   }
 
   const buildSprites = () => {
-    spriteRadius = layout.orbFrom.r / pixelSize
-    const pad = Math.ceil(spriteRadius * 0.42)
+    spriteRadius = layout.orbFrom.r * scale
+    const pad = Math.min(spriteRadius * 0.45, 90 * scale)
     spriteSize = Math.ceil(2 * (spriteRadius + pad)) + 2
-    const center = spriteSize / 2
+    const c = spriteSize / 2
     energyFrom = new Uint8Array(spriteSize * spriteSize)
     energyTo = new Uint8Array(spriteSize * spriteSize)
     zoneMap = new Uint8Array(spriteSize * spriteSize)
@@ -477,63 +362,63 @@ export function createPlutoScene({ layers, host, orbHost, theme = 'dark', mode =
       [layers.orbTo, 'backlit', toCtx, energyTo],
     ]) {
       const pixels = new Uint8ClampedArray(spriteSize * spriteSize * 4)
-      renderPluto(pixels, spriteSize, center, center, spriteRadius, variant, palette, energy, zoneMap)
+      renderPlutoPlate(pixels, spriteSize, c, c, spriteRadius, variant, palette, energy, zoneMap)
       target.width = spriteSize
       target.height = spriteSize
       context.putImageData(new ImageData(pixels, spriteSize, spriteSize), 0, 0)
     }
 
-    layers.orb.style.width = `${spriteSize * pixelSize}px`
-    layers.orb.style.height = `${spriteSize * pixelSize}px`
+    layers.orb.style.width = `${spriteSize / scale}px`
+    layers.orb.style.height = `${spriteSize / scale}px`
     lastOrbLayer = ''
 
+    // 90-bucket in-place photographic grain across Pluto's entire disc!
     layers.orbSurface.width = spriteSize
     layers.orbSurface.height = spriteSize
     surfaceImage = new ImageData(spriteSize, spriteSize)
     const bucketOf = (t) => (hash(t ^ 0x85ebca6b) * SURFACE_BUCKETS) | 0
     const counts = new Int32Array(SURFACE_BUCKETS + 1)
     const total = spriteSize * spriteSize
-    for (let t = 0; t < total; t++) {
-      if (energyFrom[t] > 14 || energyTo[t] > 14) counts[bucketOf(t) + 1]++
-    }
+    for (let t = 0; t < total; t++) if (energyFrom[t] > 0 || energyTo[t] > 0) counts[bucketOf(t) + 1]++
     for (let k = 0; k < SURFACE_BUCKETS; k++) counts[k + 1] += counts[k]
     surfaceBucketStart = counts.slice()
     surfaceTexels = new Int32Array(counts[SURFACE_BUCKETS])
-    for (let t = 0; t < total; t++) {
-      if (energyFrom[t] > 14 || energyTo[t] > 14) surfaceTexels[counts[bucketOf(t)]++] = t
-    }
+    for (let t = 0; t < total; t++) if (energyFrom[t] > 0 || energyTo[t] > 0) surfaceTexels[counts[bucketOf(t)]++] = t
     surfacePaintedPhase = -1
   }
 
-  // 90-bucket frost & nitrogen-haze in-place shimmer
-  const paintSurfaceBucket = (data, bucket, tick) => {
-    const generation = Math.floor((tick + SURFACE_BUCKETS - bucket) / SURFACE_BUCKETS)
-    const salt = Math.imul(generation, 0xc2b2ae35)
+  const paintBucket = (data, bucket, tick) => {
+    const gen = Math.floor((tick + SURFACE_BUCKETS - bucket) / SURFACE_BUCKETS)
+    const salt = Math.imul(gen, 0xc2b2ae35)
     const end = surfaceBucketStart[bucket + 1]
     for (let k = surfaceBucketStart[bucket]; k < end; k++) {
       const texel = surfaceTexels[k]
       const e = (energyFrom[texel] + (energyTo[texel] - energyFrom[texel]) * phase) / 255
-      const prob = 0.03 + 0.44 * Math.pow(e, 1.15)
+      const prob = palette.light ? 0.04 + 0.78 * (1 - e) : 0.05 + 0.78 * Math.pow(e, 0.9)
       const roll = hash(Math.imul(texel, 0x9e3779b1) ^ salt)
       const idx = texel * 4
       if (roll >= prob) {
         data[idx + 3] = 0
         continue
       }
-      const zone = zoneMap[texel]
       const band = roll / prob
+      const t = clamp01(e + (band < 0.35 ? 0.2 : band < 0.7 ? 0 : -0.2))
+      const z = zoneMap[texel]
       let col
-      if (zone === 3) {
-        col = band < 0.55 ? palette.hazeBright : palette.hazeDeep
-      } else if (zone === 1) {
-        col = band < 0.5 ? palette.nitrogenIce : palette.iceTint
+      if (z === 3 || phase > 0.72) {
+        col = mix(palette.hazeDeep, palette.hazeBright, t)
+      } else if (z === 1) {
+        col = mix(palette.bone, palette.frost, t)
+      } else if (z === 2) {
+        col = mix(palette.umber, palette.pewter, t)
       } else {
-        col = band < 0.5 ? palette.creamTan : palette.ochreMid
+        col = mix(palette.pewter, palette.bone, t)
       }
-      data[idx] = col[0]
-      data[idx + 1] = col[1]
-      data[idx + 2] = col[2]
-      data[idx + 3] = Math.round((0.28 + 0.58 * e) * 255)
+      const tone = palette.light ? 1 : 0.45 + 0.55 * t
+      data[idx] = col[0] * tone
+      data[idx + 1] = col[1] * tone
+      data[idx + 2] = col[2] * tone
+      data[idx + 3] = 255
     }
   }
 
@@ -543,27 +428,46 @@ export function createPlutoScene({ layers, host, orbHost, theme = 'dark', mode =
     const tick = Math.floor(time / SURFACE_TICK_MS)
     if (surfacePaintedPhase < 0 || Math.abs(phase - surfacePaintedPhase) > SURFACE_PHASE_STEP) {
       if (animate) surfaceTick = tick
-      for (let k = 0; k < SURFACE_BUCKETS; k++) paintSurfaceBucket(data, k, surfaceTick)
+      for (let k = 0; k < SURFACE_BUCKETS; k++) paintBucket(data, k, surfaceTick)
       surfacePaintedPhase = phase
     } else {
       if (!animate || tick <= surfaceTick) return
-      for (let t = Math.max(surfaceTick + 1, tick - 4); t <= tick; t++) {
-        paintSurfaceBucket(data, t % SURFACE_BUCKETS, t)
-      }
+      for (let t = Math.max(surfaceTick + 1, tick - 4); t <= tick; t++) paintBucket(data, t % SURFACE_BUCKETS, t)
       surfaceTick = tick
     }
     surfaceCtx.putImageData(surfaceImage, 0, 0)
   }
 
-  // Draw crisp miniature Charon (Pluto's companion moon with rusty Mordor Macula pole!)
-  const drawCharon = (data, time, dim) => {
-    if (currentMode !== 'home' && or < 18) return
-    const orbitAngle = -0.68 + time * 0.000045 * (1 + excited * 2.2)
-    const cx = ox + Math.cos(orbitAngle) * or * 1.92
-    const cy = oy + Math.sin(orbitAngle) * or * 1.12
-    const cr = Math.max(5, Math.round(or * 0.17))
-    if (cx < -cr || cy < -cr || cx > width + cr || cy > height + cr) return
+  const buildParticles = () => {
+    const area = Math.min(1.25, Math.max(0.5, (w * h) / 1_300_000))
+    dustCount = Math.round((currentMode === 'home' ? 4200 : 1400) * area)
+    dustTheta = new Float32Array(dustCount)
+    dustFrac = new Float32Array(dustCount)
+    dustSpeed = new Float32Array(dustCount)
+    dustPhase = new Float32Array(dustCount)
+    for (let i = 0; i < dustCount; i++) {
+      dustTheta[i] = hash(i * 5 + 1) * TAU
+      dustFrac[i] = Math.pow(hash(i * 5 + 2), 2.2)
+      dustSpeed[i] = 0.00005 * (0.7 + 0.6 * hash(i * 5 + 3))
+      dustPhase[i] = hash(i * 11) * TAU
+    }
+    starCount = Math.round(320 * area)
+    starX = new Float32Array(starCount)
+    starY = new Float32Array(starCount)
+    starPhase = new Float32Array(starCount)
+    for (let i = 0; i < starCount; i++) {
+      starX[i] = hash(i * 3 + 101) * w
+      starY[i] = hash(i * 3 + 102) * h
+      starPhase[i] = hash(i * 3 + 103) * TAU
+    }
+  }
 
+  // Distant crisp silver pearl Charon hanging in quiet upper-right sky
+  const drawCharon = (data, time, dim) => {
+    if (currentMode !== 'home') return
+    const cx = w * 0.78 + Math.cos(time * 0.00018) * 10 * scale
+    const cy = h * 0.25 + Math.sin(time * 0.00018) * 6 * scale
+    const cr = Math.round(13 * scale)
     for (let dy = -cr; dy <= cr; dy++) {
       for (let dx = -cr; dx <= cr; dx++) {
         const nx = dx / cr
@@ -571,85 +475,74 @@ export function createPlutoScene({ layers, host, orbHost, theme = 'dark', mode =
         const d2 = nx * nx + ny * ny
         if (d2 > 1) continue
         const nz = Math.sqrt(1 - d2)
-        const lambert = nx * 0.36 - ny * 0.22 + nz * 0.9
-        const bayer = BAYER_4[((cx + dx) & 3) + (((cy + dy) & 3) << 2)]
-        const isMordorPole = ny < -0.32
-        const col =
-          lambert < 0.08
-            ? palette.nightSide
-            : isMordorPole
-              ? ditherPick(palette.tholinDark, palette.charonPole, lambert, bayer)
-              : ditherPick(palette.nightSide, palette.charonBody, lambert, bayer)
-        plot(data, width, height, cx + dx, cy + dy, col, dim)
+        const lit = clamp01(nx * 0.46 + ny * 0.36 + nz * 0.81)
+        const n = pixelHash((cx + dx) | 0, (cy + dy) | 0, 0x41a)
+        const col = lit < 0.08 ? palette.disc : n < lit ? palette.bone : palette.pewter
+        plot(data, w, h, cx + dx, cy + dy, col, dim * 0.92)
       }
     }
   }
 
   const buildTitle = async () => {
     const version = ++titleVersion
-    const family =
-      getComputedStyle(document.documentElement).getPropertyValue('--font-display').trim() || 'sans-serif'
-    const font = (px) => `600 ${px}px ${family}`
-    let size = layout.titleSize / pixelSize
+    const family = getComputedStyle(document.documentElement).getPropertyValue('--font-sans').trim() || 'sans-serif'
+    const font = (px) => `500 ${px}px ${family}`
+    let size = layout.titleSize * scale
     try {
-      await document.fonts.load(font(size * pixelSize), TITLE_TEXT)
+      await document.fonts.load(font(size), TITLE_TEXT)
     } catch {}
     if (version !== titleVersion) return
 
-    const offscreen = document.createElement('canvas')
-    offscreen.width = width
-    offscreen.height = height
-    const offCtx = offscreen.getContext('2d', { willReadFrequently: true })
-    if (!offCtx) return
+    const off = document.createElement('canvas')
+    off.width = w
+    off.height = h
+    const octx = off.getContext('2d', { willReadFrequently: true })
+    if (!octx) return
 
     const measure = () => {
-      offCtx.font = font(size)
+      octx.font = font(size)
       let total = 0
-      for (const ch of TITLE_TEXT) total += offCtx.measureText(ch).width + size * 0.18
-      return total - size * 0.18
+      for (const ch of TITLE_TEXT) total += octx.measureText(ch).width + size * 0.24
+      return total - size * 0.24
     }
 
-    const cx = layout.titleCenter.x / pixelSize
-    const cy = layout.titleCenter.y / pixelSize
-    let textWidth = 0
+    const cx = layout.titleCenter.x * scale
+    const cy = layout.titleCenter.y * scale
+    let tw = 0
     for (let a = 0; a < 8; a++) {
-      textWidth = measure()
-      if (cx - textWidth / 2 > 14 && cx + textWidth / 2 < width - 14) break
+      tw = measure()
+      if (cx - tw / 2 > 16 && cx + tw / 2 < w - 16) break
       size *= 0.9
     }
 
-    offCtx.fillStyle = '#fff'
-    offCtx.textBaseline = 'middle'
-    let cursor = cx - textWidth / 2
+    octx.fillStyle = '#fff'
+    octx.textBaseline = 'middle'
+    let cursor = cx - tw / 2
     for (const ch of TITLE_TEXT) {
-      offCtx.fillText(ch, cursor, cy)
-      cursor += offCtx.measureText(ch).width + size * 0.18
+      octx.fillText(ch, cursor, cy)
+      cursor += octx.measureText(ch).width + size * 0.24
     }
 
-    host.style.setProperty('--sub-x', `${cx * pixelSize}px`)
-    host.style.setProperty('--sub-y', `${cy * pixelSize + (size * 0.85 + 12) * pixelSize}px`)
-    host.dataset.sceneReady = 'true'
-
-    const x0 = Math.max(0, Math.floor(cx - textWidth / 2 - 4))
-    const x1 = Math.min(width, Math.ceil(cx + textWidth / 2 + 4))
+    const x0 = Math.max(0, Math.floor(cx - tw / 2 - 4))
+    const x1 = Math.min(w, Math.ceil(cx + tw / 2 + 4))
     const y0 = Math.max(0, Math.floor(cy - size))
-    const y1 = Math.min(height, Math.ceil(cy + size))
+    const y1 = Math.min(h, Math.ceil(cy + size))
     if (x1 <= x0 || y1 <= y0) return
 
-    const pixels = offCtx.getImageData(x0, y0, x1 - x0, y1 - y0).data
-    const homesX = []
-    const homesY = []
+    const px = octx.getImageData(x0, y0, x1 - x0, y1 - y0).data
+    const hx = []
+    const hy = []
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
-        const a = pixels[((y - y0) * (x1 - x0) + (x - x0)) * 4 + 3]
-        if (a < 118 || BAYER_4[(x & 3) + ((y & 3) << 2)] >= 0.84) continue
-        homesX.push(x)
-        homesY.push(y)
+        const a = px[((y - y0) * (x1 - x0) + (x - x0)) * 4 + 3]
+        if (a < 130 || BAYER_4[(x & 3) + ((y & 3) << 2)] >= 0.78) continue
+        hx.push(x)
+        hy.push(y)
       }
     }
 
-    const stride = Math.max(1, homesX.length / MAX_TITLE_PARTICLES)
-    titleCount = Math.floor(homesX.length / stride)
+    const stride = Math.max(1, hx.length / MAX_TITLE_PARTICLES)
+    titleCount = Math.floor(hx.length / stride)
     titleHomeX = new Float32Array(titleCount)
     titleHomeY = new Float32Array(titleCount)
     titleX = new Float32Array(titleCount)
@@ -657,40 +550,35 @@ export function createPlutoScene({ layers, host, orbHost, theme = 'dark', mode =
     titleVX = new Float32Array(titleCount)
     titleVY = new Float32Array(titleCount)
     titleSeed = new Float32Array(titleCount)
-    titleSeed2 = new Float32Array(titleCount)
-    const entrance = reducedMotion.matches ? 0 : 1
-
+    const ent = reduced.matches ? 0 : 1
     for (let i = 0; i < titleCount; i++) {
-      const src = Math.floor(i * stride)
-      titleHomeX[i] = homesX[src]
-      titleHomeY[i] = homesY[src]
+      const s = Math.floor(i * stride)
+      titleHomeX[i] = hx[s]
+      titleHomeY[i] = hy[s]
       titleSeed[i] = hash(i * 13 + 7)
-      titleSeed2[i] = hash(i * 13 + 8)
-      const ang = hash(i * 13 + 9) * TAU
-      const dist = (14 + hash(i * 13 + 10) * 58) * entrance
-      titleX[i] = titleHomeX[i] + Math.cos(ang) * dist
-      titleY[i] = titleHomeY[i] + Math.sin(ang) * dist
+      titleX[i] = titleHomeX[i] + (hash(i * 13 + 9) - 0.5) * 40 * scale * ent
+      titleY[i] = titleHomeY[i] + (14 + hash(i * 13 + 10) * 48) * scale * ent
     }
     if (frame === null) draw(performance.now(), 0)
   }
 
   const rebuild = () => {
-    cssWidth = window.innerWidth
-    cssHeight = window.innerHeight
-    pixelSize = cssWidth < 640 ? PIXEL_SIZE_MOBILE : PIXEL_SIZE_DESKTOP
-    width = Math.max(1, Math.round(cssWidth / pixelSize))
-    height = Math.max(1, Math.round(cssHeight / pixelSize))
-    layers.base.width = layers.particles.width = width
-    layers.base.height = layers.particles.height = height
-    image = ctx.createImageData(width, height)
-    layout = sceneLayout(cssWidth, cssHeight, currentMode)
+    cssW = window.innerWidth
+    cssH = window.innerHeight
+    scale = Math.min(Math.max(1, window.devicePixelRatio || 1), Math.sqrt(MAX_BUFFER_PIXELS / Math.max(1, cssW * cssH)))
+    w = Math.max(1, Math.round(cssW * scale))
+    h = Math.max(1, Math.round(cssH * scale))
+    layers.base.width = layers.particles.width = w
+    layers.base.height = layers.particles.height = h
+    image = ctx.createImageData(w, h)
+    layout = sceneLayout(cssW, cssH, currentMode)
 
     scroll = scrollTarget = readScroll()
     lastCssOrb = ''
-    lastReportedPhase = -1
+    lastPhaseOut = -1
     updateOrb()
     buildBase()
-    baseCtx.putImageData(new ImageData(base, width, height), 0, 0)
+    baseCtx.putImageData(new ImageData(base, w, h), 0, 0)
     buildSprites()
     buildParticles()
     titleCount = 0
@@ -701,255 +589,141 @@ export function createPlutoScene({ layers, host, orbHost, theme = 'dark', mode =
   const draw = (time, dt) => {
     if (!image) return
     const data = image.data
-
     scroll += (scrollTarget - scroll) * (dt > 0 ? Math.min(1, dt * 0.008) : 1)
-    excited += (excitedTarget - excited) * (dt > 0 ? Math.min(1, dt * 0.005) : 1)
+    excited += (excitedTarget - excited) * (dt > 0 ? Math.min(1, dt * 0.0045) : 1)
     updateOrb()
 
-    const dim = currentMode === 'home' ? 1 - 0.66 * smoothstep(0.68, 1.38, scroll) : 0.78
-    const dissolve = smoothstep(0.04, 0.78, scroll)
-    const pointerActive = dt > 0 && pointerX > -1e4
-    const speedBoost = 1 + excited * 2.5
+    const dim = currentMode === 'home' ? 1 - 0.68 * smoothstep(0.7, 1.4, scroll) : 0.72
+    const dissolve = smoothstep(0.05, 0.75, scroll)
+    const pReach = POINTER_RADIUS * scale
+    const pActive = dt > 0 && pointerX > -1e4
+    const boost = 1 + excited * 2.4
 
-    let activeCount = 0
-    for (let r = 0; r < WAVE_SLOTS; r++) {
-      const age = time - waveBirth[r]
-      if (age < 0 || age > WAVE_LIFE) continue
-      activeX[activeCount] = waveX[r]
-      activeY[activeCount] = waveY[r]
-      activeFront[activeCount] = 3 + age * 0.062
-      activeAmp[activeCount] = 5 * Math.exp(-age / 820)
-      activeCount++
-    }
-
-    const orbAlpha = 0.46 + 0.54 * dim
+    const orbAlpha = 0.36 + 0.64 * dim
     const ratio = or / spriteRadius
-    const orbKey = `${ox.toFixed(1)},${oy.toFixed(1)},${ratio.toFixed(4)},${phase.toFixed(3)},${orbAlpha.toFixed(3)}`
-    if (orbKey !== lastOrbLayer) {
-      lastOrbLayer = orbKey
+    const key = `${ox.toFixed(1)},${oy.toFixed(1)},${ratio.toFixed(4)},${phase.toFixed(3)},${orbAlpha.toFixed(3)}`
+    if (key !== lastOrbLayer) {
+      lastOrbLayer = key
       const half = (spriteSize * ratio) / 2
-      const fromOpacity = 1 - smoothstep(0.35, 1, phase)
-      const toOpacity = smoothstep(0, 0.75, phase)
-      layers.orb.style.transform = `translate(${(ox - half) * pixelSize}px, ${(oy - half) * pixelSize}px) scale(${ratio})`
+      layers.orb.style.transform = `translate(${(ox - half) / scale}px, ${(oy - half) / scale}px) scale(${ratio})`
       layers.orb.style.opacity = orbAlpha.toFixed(3)
-      layers.orbFrom.style.opacity = fromOpacity.toFixed(3)
-      layers.orbTo.style.opacity = toOpacity.toFixed(3)
+      layers.orbFrom.style.opacity = (1 - smoothstep(0.35, 1, phase)).toFixed(3)
+      layers.orbTo.style.opacity = smoothstep(0, 0.75, phase).toFixed(3)
     }
 
     updateSurface(time, dt > 0)
     data.fill(0)
 
-    // Click nitrogen shockwaves
-    for (let r = 0; r < activeCount; r++) {
-      const front = activeFront[r]
-      const fade = activeAmp[r] / 5
-      const count = Math.min(180, Math.floor((TAU * front) / 2.2))
-      for (let k = 0; k < count; k++) {
-        if (hash(k * 29 + r * 977 + (front | 0)) > 0.6) continue
-        const ang = ((k + 0.5) / count) * TAU
-        plot(data, width, height, activeX[r] + Math.cos(ang) * front, activeY[r] + Math.sin(ang) * front, palette.hazeBright, 0.62 * fade * dim)
-      }
-    }
-
-    // Distant Kuiper starfield
     for (let i = 0; i < starCount; i++) {
       const dx = starX[i] - ox
       const dy = starY[i] - oy
-      if (dx * dx + dy * dy < or * or * 1.15) continue
-      const pulse = 0.5 + 0.5 * Math.sin(time * 0.0012 + starPhase[i] * 6)
-      if (pulse < 0.52) continue
-      plot(data, width, height, starX[i], starY[i], palette.star, Math.pow(pulse, 3) * 0.84)
+      if (dx * dx + dy * dy < or * or * 1.06) continue
+      const pulse = 0.5 + 0.5 * Math.sin(time * 0.001 + starPhase[i] * 7)
+      if (pulse < 0.6) continue
+      plot(data, w, h, starX[i], starY[i], palette.star, pulse * pulse * pulse * 0.78)
     }
 
-    // Charon companion moon
     drawCharon(data, time, dim)
 
-    // Kuiper Belt icy dust halo
+    // Kuiper glacial dust shell around Pluto's limb
+    const spread = Math.min(1.6, (220 * scale) / Math.max(1, or))
     for (let i = 0; i < dustCount; i++) {
-      if (dt > 0) dustTheta[i] += dustSpeed[i] * dt * speedBoost
-      const r = or * (1.1 + dustFrac[i] * 1.65)
+      if (dt > 0) dustTheta[i] += dustSpeed[i] * dt * boost
+      const r = or * (1.03 + dustFrac[i] * spread)
       let px = ox + Math.cos(dustTheta[i]) * r
-      let py = oy + Math.sin(dustTheta[i]) * r * 0.66
-      if (px < -2 || py < -2 || px > width + 2 || py > height + 2) continue
-
-      if (pointerActive) {
-        const pdx = px - pointerX
-        const pdy = py - pointerY
-        const pdist = Math.hypot(pdx, pdy)
-        if (pdist < POINTER_RADIUS && pdist > 0.01) {
-          const push = (1 - pdist / POINTER_RADIUS) * 8
-          px += (pdx / pdist) * push
-          py += (pdy / pdist) * push
+      let py = oy + Math.sin(dustTheta[i]) * r
+      if (px < -2 || py < -2 || px > w + 2 || py > h + 2) continue
+      if (pActive) {
+        const dx = px - pointerX
+        const dy = py - pointerY
+        const d = Math.hypot(dx, dy)
+        if (d < pReach && d > 0.01) {
+          const push = (1 - d / pReach) * 14 * scale
+          px += (dx / d) * push
+          py += (dy / d) * push
         }
       }
-      const col = dustFrac[i] < 0.25 ? palette.hazeBright : palette.iceTint
-      const alpha = (1 - dustFrac[i] * 0.72) * (0.48 + excited * 0.45) * dim
-      plot(data, width, height, px, py, col, alpha)
+      const fade = Math.pow(clamp01(1 - dustFrac[i]), 1.7)
+      const col = dustFrac[i] < 0.28 ? palette.hazeBright : palette.frost
+      plot(data, w, h, px, py, col, fade * (0.45 + excited * 0.45) * dim)
     }
 
-    // Bayer Title
     const step = dt / 16.67
-    const stiffness = 0.045 * step
-    const damping = Math.pow(0.84, step)
-    const waveWidth = 14
+    const stiff = 0.045 * step
+    const damp = Math.pow(0.84, step)
     for (let i = 0; i < titleCount; i++) {
-      const seed = titleSeed[i]
-      const q = smoothstep(seed * 0.52, seed * 0.52 + 0.48, dissolve)
-      const tx = titleHomeX[i] + (titleSeed2[i] - 0.5) * q * 95
-      const ty = titleHomeY[i] - q * (22 + seed * 80)
+      const s = titleSeed[i]
+      const q = smoothstep(s * 0.5, s * 0.5 + 0.5, dissolve)
+      const tx = titleHomeX[i] + (s - 0.5) * q * 70 * scale
+      const ty = titleHomeY[i] - q * (28 + s * 90) * scale
       let x = titleX[i]
       let y = titleY[i]
-
       if (dt > 0) {
-        let vx = (titleVX[i] + (tx - x) * stiffness) * damping
-        let vy = (titleVY[i] + (ty - y) * stiffness) * damping
+        let vx = (titleVX[i] + (tx - x) * stiff) * damp
+        let vy = (titleVY[i] + (ty - y) * stiff) * damp
         x += vx * step
         y += vy * step
         titleVX[i] = vx
         titleVY[i] = vy
         titleX[i] = x
         titleY[i] = y
-      } else if (reducedMotion.matches) {
+      } else if (reduced.matches) {
         x = titleX[i] = tx
         y = titleY[i] = ty
       }
-
       let oxOff = 0
       let oyOff = 0
-      let crest = 0
-      if (pointerActive) {
-        const pdx = x - pointerX
-        const pdy = y - pointerY
-        const pdist = Math.hypot(pdx, pdy)
-        if (pdist < POINTER_RADIUS * 0.72 && pdist > 0.01) {
-          const push = (1 - pdist / (POINTER_RADIUS * 0.72)) * 5
-          oxOff += (pdx / pdist) * push
-          oyOff += (pdy / pdist) * push
-          crest += 0.45
+      if (pActive) {
+        const dx = x - pointerX
+        const dy = y - pointerY
+        const d = Math.hypot(dx, dy)
+        if (d < pReach * 0.85 && d > 0.01) {
+          const push = (1 - d / (pReach * 0.85)) * 10 * scale
+          oxOff = (dx / d) * push
+          oyOff = (dy / d) * push
         }
       }
-      for (let r = 0; r < activeCount; r++) {
-        const wdx = x - activeX[r]
-        const wdy = y - activeY[r]
-        const dist = Math.hypot(wdx, wdy) || 1
-        const delta = dist - activeFront[r]
-        if (delta <= -waveWidth || delta >= waveWidth) continue
-        const env = 1 - Math.abs(delta) / waveWidth
-        const push = Math.sin((delta / waveWidth) * Math.PI) * env * activeAmp[r]
-        oxOff += (wdx / dist) * push
-        oyOff += (wdy / dist) * push
-        crest += env
-      }
-
-      const alpha = 0.94 * (1 - 0.92 * q) * dim
-      const col = crest > 0.25 ? palette.hazeBright : palette.ink
-      plot(data, width, height, x + oxOff, y + oyOff, col, alpha)
+      plot(data, w, h, x + oxOff, y + oyOff, palette.ink, 0.9 * (1 - 0.92 * q) * dim)
     }
 
     ctx.putImageData(image, 0, 0)
   }
 
-  const loop = (time) => {
-    const dt = lastTime ? Math.min(50, time - lastTime) : 16
-    lastTime = time
-    draw(time, dt)
+  const loop = (t) => {
+    const dt = lastTime ? Math.min(50, t - lastTime) : 16
+    lastTime = t
+    draw(t, dt)
     frame = requestAnimationFrame(loop)
   }
+  const stop = () => { if (frame !== null) cancelAnimationFrame(frame); frame = null; lastTime = 0 }
+  const start = () => { if (frame !== null || reduced.matches || document.hidden) return; frame = requestAnimationFrame(loop) }
+  const sync = () => { stop(); start(); if (frame === null) draw(performance.now(), 0) }
 
-  const stop = () => {
-    if (frame !== null) cancelAnimationFrame(frame)
-    frame = null
-    lastTime = 0
-  }
-
-  const start = () => {
-    if (frame !== null || reducedMotion.matches || document.hidden) return
-    frame = requestAnimationFrame(loop)
-  }
-
-  const sync = () => {
-    stop()
-    start()
-    if (frame === null) draw(performance.now(), 0)
-  }
-
-  const onScroll = () => {
-    scrollTarget = readScroll()
-    if (frame === null) {
-      scroll = scrollTarget
-      draw(performance.now(), 0)
-    }
-  }
-
+  const onScroll = () => { scrollTarget = readScroll(); if (frame === null) { scroll = scrollTarget; draw(performance.now(), 0) } }
   const onResize = () => {
     if (resizeTimer !== null) window.clearTimeout(resizeTimer)
     resizeTimer = window.setTimeout(() => {
       resizeTimer = null
-      if (window.innerWidth !== cssWidth || Math.abs(window.innerHeight - cssHeight) > 120) rebuild()
+      if (window.innerWidth !== cssW || Math.abs(window.innerHeight - cssH) > 120) rebuild()
     }, 120)
   }
-
-  const onPointerMove = (e) => {
-    pointerX = e.clientX / pixelSize
-    pointerY = e.clientY / pixelSize
-  }
-
-  const onPointerDown = (e) => {
-    if (frame === null) return
-    waveX[waveNext] = e.clientX / pixelSize
-    waveY[waveNext] = e.clientY / pixelSize
-    waveBirth[waveNext] = performance.now()
-    waveNext = (waveNext + 1) % WAVE_SLOTS
-  }
-
-  const onPointerLeave = () => {
-    pointerX = -1e5
-    pointerY = -1e5
-  }
+  const onPointerMove = (e) => { pointerX = e.clientX * scale; pointerY = e.clientY * scale }
+  const onPointerLeave = () => { pointerX = -1e5; pointerY = -1e5 }
 
   rebuild()
   sync()
   window.addEventListener('scroll', onScroll, { passive: true })
   window.addEventListener('resize', onResize, { passive: true })
   window.addEventListener('pointermove', onPointerMove, { passive: true })
-  window.addEventListener('pointerdown', onPointerDown, { passive: true })
   document.documentElement.addEventListener('pointerleave', onPointerLeave)
   document.addEventListener('visibilitychange', sync)
-  reducedMotion.addEventListener('change', sync)
+  reduced.addEventListener('change', sync)
 
   return {
-    setExcited(v) {
-      excitedTarget = v ? 1 : 0
-    },
-    setMode(m) {
-      if (m === currentMode) return
-      currentMode = m
-      rebuild()
-    },
-    setTheme(t) {
-      if (t === currentTheme) return
-      currentTheme = t
-      palette = PALETTES[currentTheme]
-      rebuild()
-    },
-    refreshScroll() {
-      scrollTarget = readScroll()
-      scroll = scrollTarget
-      updateOrb()
-      if (frame === null) draw(performance.now(), 0)
-    },
-    destroy() {
-      stop()
-      titleVersion++
-      delete host.dataset.sceneReady
-      if (resizeTimer !== null) window.clearTimeout(resizeTimer)
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('resize', onResize)
-      window.removeEventListener('pointermove', onPointerMove)
-      window.removeEventListener('pointerdown', onPointerDown)
-      document.documentElement.removeEventListener('pointerleave', onPointerLeave)
-      document.removeEventListener('visibilitychange', sync)
-      reducedMotion.removeEventListener('change', sync)
-    },
+    setExcited(v) { excitedTarget = v ? 1 : 0 },
+    setMode(m) { if (m !== currentMode) { currentMode = m; rebuild() } },
+    setTheme(t) { if (t !== currentTheme) { currentTheme = t; palette = PALETTES[t]; rebuild() } },
+    refreshScroll() { scrollTarget = readScroll(); scroll = scrollTarget; updateOrb(); if (frame === null) draw(performance.now(), 0) },
+    destroy() { stop(); titleVersion++ },
   }
 }

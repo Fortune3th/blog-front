@@ -1,61 +1,54 @@
 // ============================================================================
-// HORIZON / 黑洞 — Fine-Grain 2px Pixel-Art Gargantua Black Hole Engine
-//   - Relativistic Doppler-beamed accretion disk (hot white-gold left -> red right)
-//   - Gravitational lensing upper & lower light arches bending around the shadow
-//   - Razor-sharp photon ring + lensed background Einstein stars
-//   - 90-bucket in-place plasma shimmer + spiraling infall particles
+// V3 · HORIZON — Monumental 1px Silver-Champagne Black Hole Engine
+//   - 70mm monochrome/champagne palette (zero cartoon orange/red!)
+//   - Cropped upper-left singularity with sweeping diagonal accretion sheet
+//   - Razor-sharp 1px photon ring + double gravitational lensing arches
+//   - 90-bucket in-place stipple shimmer + Einstein-deflected starfield
 // ============================================================================
 
 const PALETTES = {
   dark: {
     light: false,
-    bg: [4, 3, 5],
-    shadow: [3, 2, 4],
-    photonWhite: [255, 248, 234],
-    hotGold: [252, 206, 124],
-    amber: [236, 140, 58],
-    ember: [184, 66, 36],
-    deepRed: [92, 24, 24],
-    bluePhoton: [164, 204, 255],
-    star: [216, 222, 238],
-    ink: [242, 236, 226],
+    bg: [6, 6, 8],
+    shadow: [4, 4, 6],
+    photon: [248, 245, 238],
+    champagne: [212, 192, 164],
+    pewter: [122, 118, 114],
+    ash: [56, 56, 62],
+    star: [216, 218, 224],
+    ink: [240, 238, 232],
   },
   light: {
     light: true,
-    bg: [242, 239, 232],
-    shadow: [18, 16, 18],
-    photonWhite: [248, 242, 230],
-    hotGold: [198, 112, 42],
-    amber: [168, 76, 32],
-    ember: [128, 44, 28],
-    deepRed: [72, 28, 26],
-    bluePhoton: [62, 92, 146],
-    star: [108, 102, 94],
-    ink: [24, 21, 19],
+    bg: [246, 245, 242],
+    shadow: [16, 16, 18],
+    photon: [246, 244, 238],
+    champagne: [116, 98, 78],
+    pewter: [74, 72, 70],
+    ash: [168, 166, 162],
+    star: [96, 96, 102],
+    ink: [22, 22, 26],
   },
 }
 
-const PIXEL_SIZE_DESKTOP = 2
-const PIXEL_SIZE_MOBILE = 1.75
-const MAX_TITLE_PARTICLES = 16_000
-const POINTER_RADIUS = 38
+const MAX_BUFFER_PIXELS = 1_500_000
+const MAX_TITLE_PARTICLES = 28_000
+const POINTER_RADIUS = 64
 const TAU = Math.PI * 2
 const BAYER_4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
 
-// Gargantua disk tilt (-13 deg)
-const TILT = -0.23
+// Sweeping architectural diagonal disk angle
+const TILT = -0.32
 const COS_T = Math.cos(TILT)
 const SIN_T = Math.sin(TILT)
 
 const SURFACE_BUCKETS = 90
 const SURFACE_TICK_MS = 1000 / 60
-const SURFACE_PHASE_STEP = 0.025
-const WAVE_SLOTS = 8
-const WAVE_LIFE = 2000
+const SURFACE_PHASE_STEP = 0.02
 const TITLE_TEXT = 'HORIZON'
 
-function hash(value) {
-  let t = value >>> 0
+function hash(v) {
+  let t = v >>> 0
   t = Math.imul(t ^ (t >>> 16), 2146121005)
   t = Math.imul(t ^ (t >>> 15), 2221713035)
   return ((t ^ (t >>> 16)) >>> 0) / 4294967296
@@ -65,8 +58,8 @@ function pixelHash(x, y, seed) {
   return hash(Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ seed)
 }
 
-function smoothstep(edge0, edge1, x) {
-  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)))
+function smoothstep(e0, e1, x) {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)))
   return t * t * (3 - 2 * t)
 }
 
@@ -90,162 +83,135 @@ function valueNoise(x, y, seed = 0x51ed) {
 
 function fbm(x, y, seed = 0x51ed) {
   return (
-    valueNoise(x, y, seed) * 0.56 +
-    valueNoise(x * 2.08, y * 2.08, seed + 19) * 0.29 +
-    valueNoise(x * 4.15, y * 4.15, seed + 41) * 0.15
+    valueNoise(x, y, seed) * 0.55 +
+    valueNoise(x * 2.05, y * 2.05, seed + 19) * 0.3 +
+    valueNoise(x * 4.12, y * 4.12, seed + 41) * 0.15
   )
 }
 
-function ditherPick(a, b, t, bayer) {
-  return clamp01(t) > bayer ? b : a
+function mix(a, b, t) {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
-function writePixel(data, idx, color, alpha = 1) {
-  data[idx] = color[0]
-  data[idx + 1] = color[1]
-  data[idx + 2] = color[2]
-  data[idx + 3] = Math.round(clamp01(alpha) * 255)
-}
-
-function plot(data, width, height, x, y, color, alpha) {
+function plot(data, w, h, x, y, col, alpha) {
   const ix = Math.floor(x + 0.5)
   const iy = Math.floor(y + 0.5)
-  if (ix < 0 || iy < 0 || ix >= width || iy >= height || alpha <= 0.02) return
-  const idx = (iy * width + ix) * 4
+  if (ix < 0 || iy < 0 || ix >= w || iy >= h || alpha <= 0.015) return
+  const idx = (iy * w + ix) * 4
   const a = alpha > 1 ? 1 : alpha
   const under = data[idx + 3] / 255
   const out = a + under * (1 - a)
   const k = a / out
-  data[idx] += (color[0] - data[idx]) * k
-  data[idx + 1] += (color[1] - data[idx + 1]) * k
-  data[idx + 2] += (color[2] - data[idx + 2]) * k
+  data[idx] += (col[0] - data[idx]) * k
+  data[idx + 1] += (col[1] - data[idx + 1]) * k
+  data[idx + 2] += (col[2] - data[idx + 2]) * k
   data[idx + 3] = out * 255
 }
 
-// ============================================================================
-// Gargantua Black Hole Procedural Pixel Renderer
-//   variant = 'active': Blazing Doppler-beamed accretion disk + double lensing arches
-//   variant = 'quiescent': Deep shadow with razor photon ring & subtle cool rim
-// ============================================================================
-function renderBlackHole(target, size, cx, cy, shadowR, variant, palette, energyOut, dopplerOut) {
-  const isQuiet = variant === 'quiescent'
-
-  const samplePlasmaColor = (energy, doppler, bayer) => {
-    // Doppler > 0 (left approaching side): hotter white/gold; < 0 (right receding): redshifted ember
-    const temp = clamp01(energy * (0.85 + 0.35 * doppler))
-    if (isQuiet && energy > 0.65 && doppler > 0.1) {
-      return ditherPick(palette.hotGold, palette.bluePhoton, (energy - 0.65) / 0.35, bayer)
-    }
-    if (temp > 0.78) return ditherPick(palette.hotGold, palette.photonWhite, (temp - 0.78) / 0.22, bayer)
-    if (temp > 0.52) return ditherPick(palette.amber, palette.hotGold, (temp - 0.52) / 0.26, bayer)
-    if (temp > 0.28) return ditherPick(palette.ember, palette.amber, (temp - 0.28) / 0.24, bayer)
-    return ditherPick(palette.deepRed, palette.ember, temp / 0.28, bayer)
+// 1px fine silver-halide Gargantua renderer
+function renderBlackHole(target, size, cx, cy, shadowR, variant, palette, energyOut) {
+  const isQuiet = variant === 'quiet'
+  const colorOf = (e, doppler) => {
+    const t = clamp01(e * (0.88 + 0.24 * doppler))
+    if (t > 0.72) return mix(palette.champagne, palette.photon, (t - 0.72) / 0.28)
+    if (t > 0.38) return mix(palette.pewter, palette.champagne, (t - 0.38) / 0.34)
+    return mix(palette.ash, palette.pewter, t / 0.38)
   }
 
   for (let y = 0; y < size; y++) {
     const dy = (y + 0.5 - cy) / shadowR
     for (let x = 0; x < size; x++) {
       const dx = (x + 0.5 - cx) / shadowR
-      const bayer = BAYER_4[(x & 3) + ((y & 3) << 2)]
-      const idx = (y * size + x) * 4
-      const texel = y * size + x
-
-      // Rotate into Gargantua tilted frame
       const u = dx * COS_T + dy * SIN_T
       const v = -dx * SIN_T + dy * COS_T
       const r = Math.hypot(u, v)
-      if (r > 3.65) continue
+      if (r > 4.6) continue
 
-      // Relativistic Doppler factor: approaching on left (u < 0), receding on right (u > 0)
-      const doppler = clamp01(0.5 - u * 0.28) * 2 - 1
+      const noise = pixelHash(x, y, isQuiet ? 0x8a11 : 0x3c6e)
+      const texel = y * size + x
+      const idx = texel * 4
+      const doppler = clamp01(0.5 - u * 0.22) * 2 - 1
 
-      // 1. Front Horizontal Accretion Disk (flat thin ellipse slicing across the front!)
-      const diskR = Math.hypot(u, v / 0.21)
-      const isFrontDisk = v >= -0.14 && diskR >= 1.05 && diskR <= 3.45
-      let frontEnergy = 0
-      if (isFrontDisk) {
-        const radialProfile =
-          smoothstep(1.05, 1.32, diskR) * Math.exp(-Math.max(0, diskR - 1.32) * (isQuiet ? 1.55 : 0.98))
-        const rings = 0.62 + 0.38 * Math.sin(diskR * 13.5 + fbm(u * 2.5, v * 8, 0x31a) * 4.2)
-        const streaks = 0.55 + 0.45 * fbm(diskR * 5.2, Math.atan2(v / 0.21, u) * 3.1, 0x71b)
-        const dopplerBoost = 0.68 + 0.52 * (0.5 + 0.5 * doppler)
-        frontEnergy = clamp01(radialProfile * rings * streaks * dopplerBoost * (isQuiet ? 0.65 : 1.18))
+      // Razor-thin sweeping diagonal accretion plane
+      const diskR = Math.hypot(u, v / 0.16)
+      let front = 0
+      if (v >= -0.1 && diskR >= 1.04 && diskR <= 4.45) {
+        const radial =
+          smoothstep(1.04, 1.24, diskR) * Math.exp(-Math.max(0, diskR - 1.24) * (isQuiet ? 1.4 : 0.78))
+        const rings = 0.65 + 0.35 * Math.sin(diskR * 18 + fbm(u * 2.2, v * 10, 0x31a) * 3.5)
+        const streak = 0.55 + 0.45 * fbm(diskR * 6, Math.atan2(v / 0.16, u) * 3.4, 0x71b)
+        front = clamp01(radial * rings * streak * (0.76 + 0.38 * (0.5 + 0.5 * doppler)) * (isQuiet ? 0.58 : 1.08))
       }
 
-      // 2. Gravitationally Lensed Upper & Lower Arches (back of disk bent over/under shadow)
-      const archUpperR = Math.hypot(u, (v + 0.06) * 0.94)
-      const archLowerR = Math.hypot(u, (v - 0.06) * 0.98)
-      let archEnergy = 0
-      if (r >= 0.98 && r <= 2.35) {
-        // Upper primary lensed arch (brighter) + lower secondary lensed arch
-        const upperMask = v < 0.08 ? Math.exp(-Math.pow((archUpperR - 1.12) / (isQuiet ? 0.14 : 0.24), 2)) : 0
-        const lowerMask = v > -0.02 ? Math.exp(-Math.pow((archLowerR - 1.09) / (isQuiet ? 0.11 : 0.18), 2)) * 0.72 : 0
-        const bandNoise = 0.6 + 0.4 * fbm(Math.atan2(v, u) * 5.2, r * 8.5, 0x91c)
-        const dopplerBoost = 0.7 + 0.42 * (0.5 + 0.5 * doppler)
-        archEnergy = clamp01(Math.max(upperMask, lowerMask) * bandNoise * dopplerBoost * (isQuiet ? 0.75 : 1.12))
+      // Upper & lower gravitational lensing light arches
+      const upperR = Math.hypot(u, (v + 0.05) * 0.95)
+      const lowerR = Math.hypot(u, (v - 0.05) * 0.98)
+      let arch = 0
+      if (r >= 0.98 && r <= 2.3) {
+        const up = v < 0.06 ? Math.exp(-Math.pow((upperR - 1.09) / (isQuiet ? 0.11 : 0.2), 2)) : 0
+        const lo = v > -0.02 ? Math.exp(-Math.pow((lowerR - 1.07) / (isQuiet ? 0.09 : 0.15), 2)) * 0.68 : 0
+        const grain = 0.62 + 0.38 * fbm(Math.atan2(v, u) * 5.8, r * 9.5, 0x91c)
+        arch = clamp01(Math.max(up, lo) * grain * (0.78 + 0.32 * (0.5 + 0.5 * doppler)) * (isQuiet ? 0.68 : 1.0))
       }
 
-      // 3. Razor-Sharp Photon Ring right at r = 1.00..1.06
-      const photonRing = Math.exp(-Math.pow((r - 1.015) / 0.032, 2)) * (0.85 + 0.25 * (0.5 + 0.5 * doppler))
+      // Razor-sharp 1px photon ring
+      const photon = Math.exp(-Math.pow((r - 1.01) / 0.024, 2)) * 0.95
 
-      // Inside the Event Horizon Shadow (unless crossed by the front accretion disk!)
       if (r < 0.995) {
-        if (frontEnergy > 0.14 && frontEnergy > bayer * 0.45) {
-          const col = samplePlasmaColor(frontEnergy, doppler, bayer)
-          writePixel(target, idx, col, 1)
-          energyOut[texel] = Math.round(frontEnergy * 250)
-          dopplerOut[texel] = Math.round((doppler * 0.5 + 0.5) * 255)
+        if (front > 0.1 && noise < front * 0.95) {
+          const col = colorOf(front, doppler)
+          target[idx] = col[0]
+          target[idx + 1] = col[1]
+          target[idx + 2] = col[2]
+          target[idx + 3] = 255
+          energyOut[texel] = Math.round(front * 245)
         } else {
-          writePixel(target, idx, palette.shadow, 1)
+          target[idx] = palette.shadow[0]
+          target[idx + 1] = palette.shadow[1]
+          target[idx + 2] = palette.shadow[2]
+          target[idx + 3] = 255
         }
         continue
       }
 
-      // Combine exterior energy (front disk + lensed arches + photon ring)
-      const total = clamp01(Math.max(frontEnergy, archEnergy * 0.94, photonRing))
-      if (total > 0.04 && total > bayer * 0.48) {
-        const col = samplePlasmaColor(total, doppler, bayer)
-        const alpha = palette.light ? clamp01(total * 0.92) : clamp01(0.28 + total * 0.72)
-        writePixel(target, idx, col, alpha)
-        energyOut[texel] = Math.round(total * 245)
-        dopplerOut[texel] = Math.round((doppler * 0.5 + 0.5) * 255)
+      const total = clamp01(Math.max(front, arch * 0.92, photon))
+      if (total > 0.03 && noise < total * 0.86) {
+        const col = colorOf(total, doppler)
+        target[idx] = col[0]
+        target[idx + 1] = col[1]
+        target[idx + 2] = col[2]
+        target[idx + 3] = Math.round(clamp01(0.28 + total * 0.72) * 255)
+        energyOut[texel] = Math.round(total * 240)
       }
     }
   }
 }
 
-function sceneLayout(cssWidth, cssHeight, mode) {
-  const minSide = Math.min(cssWidth, cssHeight)
+function sceneLayout(w, h, mode) {
+  const minSide = Math.min(w, h)
   if (mode === 'page') {
-    const mobile = cssWidth < 640
-    const orb = mobile ? { x: 48, y: 46, r: 16 } : { x: 68, y: 62, r: 21 }
+    const mobile = w < 640
+    const orb = mobile ? { x: 46, y: 46, r: 15 } : { x: 64, y: 62, r: 19 }
     return { orbFrom: orb, orbTo: orb, titleCenter: { x: 0, y: 0 }, titleSize: 0 }
   }
-  if (cssWidth < 640) {
+  if (w < 640) {
     return {
-      orbFrom: { x: cssWidth * 0.5, y: cssHeight * 0.35, r: cssWidth * 0.15 },
-      orbTo: { x: cssWidth * 0.78, y: cssHeight * 0.15, r: cssWidth * 0.08 },
-      titleCenter: { x: cssWidth * 0.5, y: cssHeight * 0.74 },
-      titleSize: cssWidth * 0.1,
+      orbFrom: { x: w * 0.24, y: h * 0.24, r: w * 0.22 },
+      orbTo: { x: w * 0.78, y: h * 0.16, r: w * 0.09 },
+      titleCenter: { x: w * 0.5, y: h * 0.75 },
+      titleSize: w * 0.1,
     }
   }
+  // Monumental cropped singularity upper-left, diagonal disk slicing across the canvas!
   return {
-    orbFrom: {
-      x: cssWidth * 0.36,
-      y: cssHeight * 0.43,
-      r: Math.min(118, Math.max(76, minSide * 0.145)),
-    },
-    orbTo: {
-      x: cssWidth * 0.82,
-      y: cssHeight * 0.19,
-      r: Math.min(54, Math.max(36, minSide * 0.06)),
-    },
-    titleCenter: { x: cssWidth * 0.76, y: cssHeight * 0.76 },
-    titleSize: Math.min(64, Math.max(36, Math.min(cssWidth * 0.048, cssHeight * 0.072))),
+    orbFrom: { x: w * 0.22, y: h * 0.26, r: Math.max(115, minSide * 0.22) },
+    orbTo: { x: w * 0.82, y: h * 0.19, r: Math.min(54, Math.max(36, minSide * 0.056)) },
+    titleCenter: { x: w * 0.75, y: h * 0.77 },
+    titleSize: Math.min(62, Math.max(34, Math.min(w * 0.044, h * 0.068))),
   }
 }
 
-export function createBlackHoleScene({ layers, host, orbHost, theme = 'dark', mode = 'home', onPhaseChange }) {
+export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark', mode = 'home', onPhaseChange }) {
   const ctx = layers.particles.getContext('2d')
   const baseCtx = layers.base.getContext('2d')
   const fromCtx = layers.orbFrom.getContext('2d')
@@ -258,13 +224,13 @@ export function createBlackHoleScene({ layers, host, orbHost, theme = 'dark', mo
   let currentTheme = theme
   let currentMode = mode
   let palette = PALETTES[currentTheme]
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
 
-  let cssWidth = 0
-  let cssHeight = 0
-  let pixelSize = PIXEL_SIZE_DESKTOP
-  let width = 0
-  let height = 0
+  let cssW = 0
+  let cssH = 0
+  let scale = 1
+  let w = 0
+  let h = 0
   let layout = sceneLayout(1, 1, currentMode)
   let base = new Uint8ClampedArray(0)
   let image = null
@@ -273,7 +239,6 @@ export function createBlackHoleScene({ layers, host, orbHost, theme = 'dark', mo
   let spriteRadius = 1
   let energyFrom = new Uint8Array(0)
   let energyTo = new Uint8Array(0)
-  let dopplerMap = new Uint8Array(0)
   let lastOrbLayer = ''
   let lastCssOrb = ''
   let ox = 0
@@ -287,20 +252,16 @@ export function createBlackHoleScene({ layers, host, orbHost, theme = 'dark', mo
   let surfaceTick = 0
   let surfacePaintedPhase = -1
 
-  // Spiraling accretion disk particles
   let diskCount = 0
   let diskAngle = new Float32Array(0)
-  let diskR = new Float32Array(0)
+  let diskRad = new Float32Array(0)
   let diskSpeed = new Float32Array(0)
-  let diskPhase = new Float32Array(0)
 
-  // Starfield
   let starCount = 0
   let starX = new Float32Array(0)
   let starY = new Float32Array(0)
   let starPhase = new Float32Array(0)
 
-  // Bayer Title
   let titleCount = 0
   let titleHomeX = new Float32Array(0)
   let titleHomeY = new Float32Array(0)
@@ -309,17 +270,7 @@ export function createBlackHoleScene({ layers, host, orbHost, theme = 'dark', mo
   let titleVX = new Float32Array(0)
   let titleVY = new Float32Array(0)
   let titleSeed = new Float32Array(0)
-  let titleSeed2 = new Float32Array(0)
   let titleVersion = 0
-
-  const waveX = new Float32Array(WAVE_SLOTS)
-  const waveY = new Float32Array(WAVE_SLOTS)
-  const waveBirth = new Float64Array(WAVE_SLOTS).fill(-1e9)
-  const activeX = new Float32Array(WAVE_SLOTS)
-  const activeY = new Float32Array(WAVE_SLOTS)
-  const activeFront = new Float32Array(WAVE_SLOTS)
-  const activeAmp = new Float32Array(WAVE_SLOTS)
-  let waveNext = 0
 
   let scroll = 0
   let scrollTarget = 0
@@ -330,76 +281,48 @@ export function createBlackHoleScene({ layers, host, orbHost, theme = 'dark', mo
   let frame = null
   let resizeTimer = null
   let lastTime = 0
-  let lastReportedPhase = -1
+  let lastPhaseOut = -1
 
   const readScroll = () =>
     currentMode === 'home'
-      ? window.scrollY / Math.max(1, cssHeight)
+      ? window.scrollY / Math.max(1, cssH)
       : window.scrollY / Math.max(1, document.documentElement.scrollHeight - window.innerHeight)
 
   const updateOrb = () => {
     const e = currentMode === 'home' ? smoothstep(0, 1.05, scroll) : 0
-    const { orbFrom: from, orbTo: to } = layout
-    ox = (from.x + (to.x - from.x) * e) / pixelSize
-    oy = (from.y + (to.y - from.y) * e - Math.sin(Math.PI * e) * cssHeight * 0.05) / pixelSize
-    or = (from.r + (to.r - from.r) * e) / pixelSize
+    const { orbFrom: f, orbTo: t } = layout
+    ox = (f.x + (t.x - f.x) * e) * scale
+    oy = (f.y + (t.y - f.y) * e - Math.sin(Math.PI * e) * cssH * 0.05) * scale
+    or = (f.r + (t.r - f.r) * e) * scale
     phase = currentMode === 'home' ? e : clamp01(scroll)
 
-    if (onPhaseChange && Math.abs(phase - lastReportedPhase) > 0.004) {
-      lastReportedPhase = phase
+    if (onPhaseChange && Math.abs(phase - lastPhaseOut) > 0.004) {
+      lastPhaseOut = phase
       onPhaseChange(phase, currentMode)
     }
 
     const key = `${ox | 0},${oy | 0},${or | 0}`
     if (key === lastCssOrb) return
     lastCssOrb = key
-    orbHost.style.setProperty('--orb-x', `${ox * pixelSize}px`)
-    orbHost.style.setProperty('--orb-y', `${oy * pixelSize}px`)
-    orbHost.style.setProperty('--orb-r', `${or * pixelSize * 1.45}px`)
-    orbHost.style.setProperty('--orb-side', ox < width / 2 ? '1' : '-1')
-  }
-
-  const buildParticles = () => {
-    const area = Math.min(1.2, Math.max(0.5, (cssWidth * cssHeight) / 1_100_000))
-    diskCount = Math.round((currentMode === 'home' ? 2600 : 850) * area)
-    diskAngle = new Float32Array(diskCount)
-    diskR = new Float32Array(diskCount)
-    diskSpeed = new Float32Array(diskCount)
-    diskPhase = new Float32Array(diskCount)
-    for (let i = 0; i < diskCount; i++) {
-      diskAngle[i] = hash(i * 5 + 1) * TAU
-      const rad = 1.12 + Math.pow(hash(i * 5 + 2), 1.65) * 2.35
-      diskR[i] = rad
-      // Keplerian velocity: inner orbits spin much faster!
-      diskSpeed[i] = (0.00055 / Math.pow(rad, 1.35)) * (0.8 + 0.4 * hash(i * 5 + 3))
-      diskPhase[i] = hash(i * 11) * TAU
-    }
-
-    starCount = Math.round(300 * area)
-    starX = new Float32Array(starCount)
-    starY = new Float32Array(starCount)
-    starPhase = new Float32Array(starCount)
-    for (let i = 0; i < starCount; i++) {
-      starX[i] = hash(i * 3 + 101) * width
-      starY[i] = hash(i * 3 + 102) * height
-      starPhase[i] = hash(i * 3 + 103) * TAU
-    }
+    orbHost.style.setProperty('--orb-x', `${ox / scale}px`)
+    orbHost.style.setProperty('--orb-y', `${oy / scale}px`)
+    orbHost.style.setProperty('--orb-r', `${(or / scale) * 1.45}px`)
+    orbHost.style.setProperty('--orb-side', ox < w / 2 ? '1' : '-1')
   }
 
   const buildBase = () => {
-    base = new Uint8ClampedArray(width * height * 4)
+    base = new Uint8ClampedArray(w * h * 4)
     const { bg, star } = palette
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const idx = (y * width + x) * 4
-        const grain = (pixelHash(x, y, 0x77) - 0.5) * (palette.light ? 5 : 3)
-        base[idx] = clamp01((bg[0] + grain) / 255) * 255
-        base[idx + 1] = clamp01((bg[1] + grain) / 255) * 255
-        base[idx + 2] = clamp01((bg[2] + grain) / 255) * 255
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4
+        const g = (pixelHash(x, y, 0x77) - 0.5) * (palette.light ? 5 : 3.2)
+        base[idx] = bg[0] + g
+        base[idx + 1] = bg[1] + g
+        base[idx + 2] = bg[2] + g
         base[idx + 3] = 255
-
-        if (pixelHash(x, y, 0x5a) < 0.0018) {
-          const s = 0.25 + pixelHash(x, y, 0x5b) * 0.65
+        if (pixelHash(x, y, 0x5a) < 0.00085) {
+          const s = 0.2 + pixelHash(x, y, 0x5b) * 0.55
           base[idx] += (star[0] - base[idx]) * s
           base[idx + 1] += (star[1] - base[idx + 1]) * s
           base[idx + 2] += (star[2] - base[idx + 2]) * s
@@ -409,26 +332,25 @@ export function createBlackHoleScene({ layers, host, orbHost, theme = 'dark', mo
   }
 
   const buildSprites = () => {
-    spriteRadius = layout.orbFrom.r / pixelSize
-    spriteSize = Math.ceil(spriteRadius * 7.4) + 2
-    const center = spriteSize / 2
+    spriteRadius = layout.orbFrom.r * scale
+    spriteSize = Math.ceil(Math.min(spriteRadius * 8.6, 1500)) + 2
+    const c = spriteSize / 2
     energyFrom = new Uint8Array(spriteSize * spriteSize)
     energyTo = new Uint8Array(spriteSize * spriteSize)
-    dopplerMap = new Uint8Array(spriteSize * spriteSize)
 
     for (const [target, variant, context, energy] of [
       [layers.orbFrom, 'active', fromCtx, energyFrom],
-      [layers.orbTo, 'quiescent', toCtx, energyTo],
+      [layers.orbTo, 'quiet', toCtx, energyTo],
     ]) {
       const pixels = new Uint8ClampedArray(spriteSize * spriteSize * 4)
-      renderBlackHole(pixels, spriteSize, center, center, spriteRadius, variant, palette, energy, dopplerMap)
+      renderBlackHole(pixels, spriteSize, c, c, spriteRadius, variant, palette, energy)
       target.width = spriteSize
       target.height = spriteSize
       context.putImageData(new ImageData(pixels, spriteSize, spriteSize), 0, 0)
     }
 
-    layers.orb.style.width = `${spriteSize * pixelSize}px`
-    layers.orb.style.height = `${spriteSize * pixelSize}px`
+    layers.orb.style.width = `${spriteSize / scale}px`
+    layers.orb.style.height = `${spriteSize / scale}px`
     lastOrbLayer = ''
 
     layers.orbSurface.width = spriteSize
@@ -437,46 +359,34 @@ export function createBlackHoleScene({ layers, host, orbHost, theme = 'dark', mo
     const bucketOf = (t) => (hash(t ^ 0x85ebca6b) * SURFACE_BUCKETS) | 0
     const counts = new Int32Array(SURFACE_BUCKETS + 1)
     const total = spriteSize * spriteSize
-    for (let t = 0; t < total; t++) {
-      if (energyFrom[t] > 10 || energyTo[t] > 10) counts[bucketOf(t) + 1]++
-    }
+    for (let t = 0; t < total; t++) if (energyFrom[t] > 14 || energyTo[t] > 14) counts[bucketOf(t) + 1]++
     for (let k = 0; k < SURFACE_BUCKETS; k++) counts[k + 1] += counts[k]
     surfaceBucketStart = counts.slice()
     surfaceTexels = new Int32Array(counts[SURFACE_BUCKETS])
-    for (let t = 0; t < total; t++) {
-      if (energyFrom[t] > 10 || energyTo[t] > 10) surfaceTexels[counts[bucketOf(t)]++] = t
-    }
+    for (let t = 0; t < total; t++) if (energyFrom[t] > 14 || energyTo[t] > 14) surfaceTexels[counts[bucketOf(t)]++] = t
     surfacePaintedPhase = -1
   }
 
-  const paintSurfaceBucket = (data, bucket, tick) => {
-    const generation = Math.floor((tick + SURFACE_BUCKETS - bucket) / SURFACE_BUCKETS)
-    const salt = Math.imul(generation, 0xc2b2ae35)
+  const paintBucket = (data, bucket, tick) => {
+    const gen = Math.floor((tick + SURFACE_BUCKETS - bucket) / SURFACE_BUCKETS)
+    const salt = Math.imul(gen, 0xc2b2ae35)
     const end = surfaceBucketStart[bucket + 1]
     for (let k = surfaceBucketStart[bucket]; k < end; k++) {
       const texel = surfaceTexels[k]
       const e = (energyFrom[texel] + (energyTo[texel] - energyFrom[texel]) * phase) / 255
-      const prob = 0.04 + 0.58 * Math.pow(e, 1.05)
+      const prob = 0.03 + 0.54 * Math.pow(e, 1.05)
       const roll = hash(Math.imul(texel, 0x9e3779b1) ^ salt)
       const idx = texel * 4
       if (roll >= prob) {
         data[idx + 3] = 0
         continue
       }
-      const dop = dopplerMap[texel] / 255
       const band = roll / prob
-      const col =
-        dop > 0.58
-          ? band < 0.45
-            ? palette.photonWhite
-            : palette.hotGold
-          : band < 0.5
-            ? palette.amber
-            : palette.ember
+      const col = band < 0.45 ? palette.photon : palette.champagne
       data[idx] = col[0]
       data[idx + 1] = col[1]
       data[idx + 2] = col[2]
-      data[idx + 3] = Math.round((0.36 + 0.64 * e) * 255)
+      data[idx + 3] = Math.round((0.32 + 0.62 * e) * 255)
     }
   }
 
@@ -486,83 +396,99 @@ export function createBlackHoleScene({ layers, host, orbHost, theme = 'dark', mo
     const tick = Math.floor(time / SURFACE_TICK_MS)
     if (surfacePaintedPhase < 0 || Math.abs(phase - surfacePaintedPhase) > SURFACE_PHASE_STEP) {
       if (animate) surfaceTick = tick
-      for (let k = 0; k < SURFACE_BUCKETS; k++) paintSurfaceBucket(data, k, surfaceTick)
+      for (let k = 0; k < SURFACE_BUCKETS; k++) paintBucket(data, k, surfaceTick)
       surfacePaintedPhase = phase
     } else {
       if (!animate || tick <= surfaceTick) return
-      for (let t = Math.max(surfaceTick + 1, tick - 4); t <= tick; t++) {
-        paintSurfaceBucket(data, t % SURFACE_BUCKETS, t)
-      }
+      for (let t = Math.max(surfaceTick + 1, tick - 4); t <= tick; t++) paintBucket(data, t % SURFACE_BUCKETS, t)
       surfaceTick = tick
     }
     surfaceCtx.putImageData(surfaceImage, 0, 0)
   }
 
+  const buildParticles = () => {
+    const area = Math.min(1.25, Math.max(0.5, (w * h) / 1_300_000))
+    diskCount = Math.round((currentMode === 'home' ? 5400 : 1800) * area)
+    diskAngle = new Float32Array(diskCount)
+    diskRad = new Float32Array(diskCount)
+    diskSpeed = new Float32Array(diskCount)
+    for (let i = 0; i < diskCount; i++) {
+      diskAngle[i] = hash(i * 5 + 1) * TAU
+      const rad = 1.08 + Math.pow(hash(i * 5 + 2), 1.8) * 3.1
+      diskRad[i] = rad
+      diskSpeed[i] = (0.00048 / Math.pow(rad, 1.35)) * (0.8 + 0.4 * hash(i * 5 + 3))
+    }
+    starCount = Math.round(300 * area)
+    starX = new Float32Array(starCount)
+    starY = new Float32Array(starCount)
+    starPhase = new Float32Array(starCount)
+    for (let i = 0; i < starCount; i++) {
+      starX[i] = hash(i * 3 + 101) * w
+      starY[i] = hash(i * 3 + 102) * h
+      starPhase[i] = hash(i * 3 + 103) * TAU
+    }
+  }
+
   const buildTitle = async () => {
     const version = ++titleVersion
-    const family =
-      getComputedStyle(document.documentElement).getPropertyValue('--font-display').trim() || 'sans-serif'
-    const font = (px) => `600 ${px}px ${family}`
-    let size = layout.titleSize / pixelSize
+    const family = getComputedStyle(document.documentElement).getPropertyValue('--font-sans').trim() || 'sans-serif'
+    const font = (px) => `500 ${px}px ${family}`
+    let size = layout.titleSize * scale
     try {
-      await document.fonts.load(font(size * pixelSize), TITLE_TEXT)
+      await document.fonts.load(font(size), TITLE_TEXT)
     } catch {}
     if (version !== titleVersion) return
 
-    const offscreen = document.createElement('canvas')
-    offscreen.width = width
-    offscreen.height = height
-    const offCtx = offscreen.getContext('2d', { willReadFrequently: true })
-    if (!offCtx) return
+    const off = document.createElement('canvas')
+    off.width = w
+    off.height = h
+    const octx = off.getContext('2d', { willReadFrequently: true })
+    if (!octx) return
 
     const measure = () => {
-      offCtx.font = font(size)
+      octx.font = font(size)
       let total = 0
-      for (const ch of TITLE_TEXT) total += offCtx.measureText(ch).width + size * 0.16
-      return total - size * 0.16
+      for (const ch of TITLE_TEXT) total += octx.measureText(ch).width + size * 0.22
+      return total - size * 0.22
     }
 
-    const cx = layout.titleCenter.x / pixelSize
-    const cy = layout.titleCenter.y / pixelSize
-    let textWidth = 0
+    const cx = layout.titleCenter.x * scale
+    const cy = layout.titleCenter.y * scale
+    let tw = 0
     for (let a = 0; a < 8; a++) {
-      textWidth = measure()
-      if (cx - textWidth / 2 > 14 && cx + textWidth / 2 < width - 14) break
+      tw = measure()
+      if (cx - tw / 2 > 16 && cx + tw / 2 < w - 16) break
       size *= 0.9
     }
 
-    offCtx.fillStyle = '#fff'
-    offCtx.textBaseline = 'middle'
-    let cursor = cx - textWidth / 2
+    octx.fillStyle = '#fff'
+    octx.textBaseline = 'middle'
+    let cursor = cx - tw / 2
     for (const ch of TITLE_TEXT) {
-      offCtx.fillText(ch, cursor, cy)
-      cursor += offCtx.measureText(ch).width + size * 0.16
+      octx.fillText(ch, cursor, cy)
+      cursor += octx.measureText(ch).width + size * 0.22
     }
 
-    host.style.setProperty('--sub-x', `${cx * pixelSize}px`)
-    host.style.setProperty('--sub-y', `${cy * pixelSize + (size * 0.85 + 12) * pixelSize}px`)
-    host.dataset.sceneReady = 'true'
-
-    const x0 = Math.max(0, Math.floor(cx - textWidth / 2 - 4))
-    const x1 = Math.min(width, Math.ceil(cx + textWidth / 2 + 4))
+    const x0 = Math.max(0, Math.floor(cx - tw / 2 - 4))
+    const x1 = Math.min(w, Math.ceil(cx + tw / 2 + 4))
     const y0 = Math.max(0, Math.floor(cy - size))
-    const y1 = Math.min(height, Math.ceil(cy + size))
+    const y1 = Math.min(h, Math.ceil(cy + size))
     if (x1 <= x0 || y1 <= y0) return
 
-    const pixels = offCtx.getImageData(x0, y0, x1 - x0, y1 - y0).data
-    const homesX = []
-    const homesY = []
+    const px = octx.getImageData(x0, y0, x1 - x0, y1 - y0).data
+    const hx = []
+    const hy = []
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
-        const a = pixels[((y - y0) * (x1 - x0) + (x - x0)) * 4 + 3]
-        if (a < 118 || BAYER_4[(x & 3) + ((y & 3) << 2)] >= 0.84) continue
-        homesX.push(x)
-        homesY.push(y)
+        const a = px[((y - y0) * (x1 - x0) + (x - x0)) * 4 + 3]
+        if (a < 130 || BAYER_4[(x & 3) + ((y & 3) << 2)] >= 0.78) continue
+        hx.push(x)
+        hy.push(y)
       }
     }
 
-    const stride = Math.max(1, homesX.length / MAX_TITLE_PARTICLES)
-    titleCount = Math.floor(homesX.length / stride)
+    const stride = Math.max(1, hx.length / MAX_TITLE_PARTICLES)
+    titleCount = Math.floor(hx.length / stride)
     titleHomeX = new Float32Array(titleCount)
     titleHomeY = new Float32Array(titleCount)
     titleX = new Float32Array(titleCount)
@@ -570,42 +496,35 @@ export function createBlackHoleScene({ layers, host, orbHost, theme = 'dark', mo
     titleVX = new Float32Array(titleCount)
     titleVY = new Float32Array(titleCount)
     titleSeed = new Float32Array(titleCount)
-    titleSeed2 = new Float32Array(titleCount)
-    const entrance = reducedMotion.matches ? 0 : 1
-
+    const ent = reduced.matches ? 0 : 1
     for (let i = 0; i < titleCount; i++) {
-      const src = Math.floor(i * stride)
-      titleHomeX[i] = homesX[src]
-      titleHomeY[i] = homesY[src]
+      const s = Math.floor(i * stride)
+      titleHomeX[i] = hx[s]
+      titleHomeY[i] = hy[s]
       titleSeed[i] = hash(i * 13 + 7)
-      titleSeed2[i] = hash(i * 13 + 8)
-      // Pull from black hole gravity on initial reveal
-      const dx = ox - titleHomeX[i]
-      const dy = oy - titleHomeY[i]
-      const pull = (0.12 + hash(i * 13 + 9) * 0.28) * entrance
-      titleX[i] = titleHomeX[i] + dx * pull
-      titleY[i] = titleHomeY[i] + dy * pull
+      titleX[i] = titleHomeX[i] + (ox - titleHomeX[i]) * (0.08 + hash(i * 13 + 9) * 0.16) * ent
+      titleY[i] = titleHomeY[i] + (oy - titleHomeY[i]) * (0.08 + hash(i * 13 + 10) * 0.16) * ent
     }
     if (frame === null) draw(performance.now(), 0)
   }
 
   const rebuild = () => {
-    cssWidth = window.innerWidth
-    cssHeight = window.innerHeight
-    pixelSize = cssWidth < 640 ? PIXEL_SIZE_MOBILE : PIXEL_SIZE_DESKTOP
-    width = Math.max(1, Math.round(cssWidth / pixelSize))
-    height = Math.max(1, Math.round(cssHeight / pixelSize))
-    layers.base.width = layers.particles.width = width
-    layers.base.height = layers.particles.height = height
-    image = ctx.createImageData(width, height)
-    layout = sceneLayout(cssWidth, cssHeight, currentMode)
+    cssW = window.innerWidth
+    cssH = window.innerHeight
+    scale = Math.min(Math.max(1, window.devicePixelRatio || 1), Math.sqrt(MAX_BUFFER_PIXELS / Math.max(1, cssW * cssH)))
+    w = Math.max(1, Math.round(cssW * scale))
+    h = Math.max(1, Math.round(cssH * scale))
+    layers.base.width = layers.particles.width = w
+    layers.base.height = layers.particles.height = h
+    image = ctx.createImageData(w, h)
+    layout = sceneLayout(cssW, cssH, currentMode)
 
     scroll = scrollTarget = readScroll()
     lastCssOrb = ''
-    lastReportedPhase = -1
+    lastPhaseOut = -1
     updateOrb()
     buildBase()
-    baseCtx.putImageData(new ImageData(base, width, height), 0, 0)
+    baseCtx.putImageData(new ImageData(base, w, h), 0, 0)
     buildSprites()
     buildParticles()
     titleCount = 0
@@ -616,278 +535,152 @@ export function createBlackHoleScene({ layers, host, orbHost, theme = 'dark', mo
   const draw = (time, dt) => {
     if (!image) return
     const data = image.data
-
     scroll += (scrollTarget - scroll) * (dt > 0 ? Math.min(1, dt * 0.008) : 1)
-    excited += (excitedTarget - excited) * (dt > 0 ? Math.min(1, dt * 0.005) : 1)
+    excited += (excitedTarget - excited) * (dt > 0 ? Math.min(1, dt * 0.0045) : 1)
     updateOrb()
 
-    const dim = currentMode === 'home' ? 1 - 0.66 * smoothstep(0.68, 1.38, scroll) : 0.78
-    const dissolve = smoothstep(0.04, 0.78, scroll)
-    const pointerActive = dt > 0 && pointerX > -1e4
-    const speedBoost = 1 + excited * 2.8
+    const dim = currentMode === 'home' ? 1 - 0.68 * smoothstep(0.7, 1.4, scroll) : 0.72
+    const dissolve = smoothstep(0.05, 0.75, scroll)
+    const pReach = POINTER_RADIUS * scale
+    const pActive = dt > 0 && pointerX > -1e4
+    const boost = 1 + excited * 2.6
 
-    let activeCount = 0
-    for (let r = 0; r < WAVE_SLOTS; r++) {
-      const age = time - waveBirth[r]
-      if (age < 0 || age > WAVE_LIFE) continue
-      activeX[activeCount] = waveX[r]
-      activeY[activeCount] = waveY[r]
-      activeFront[activeCount] = 3 + age * 0.065
-      activeAmp[activeCount] = 5.2 * Math.exp(-age / 820)
-      activeCount++
-    }
-
-    const orbAlpha = 0.46 + 0.54 * dim
+    const orbAlpha = 0.36 + 0.64 * dim
     const ratio = or / spriteRadius
-    const orbKey = `${ox.toFixed(1)},${oy.toFixed(1)},${ratio.toFixed(4)},${phase.toFixed(3)},${orbAlpha.toFixed(3)}`
-    if (orbKey !== lastOrbLayer) {
-      lastOrbLayer = orbKey
+    const key = `${ox.toFixed(1)},${oy.toFixed(1)},${ratio.toFixed(4)},${phase.toFixed(3)},${orbAlpha.toFixed(3)}`
+    if (key !== lastOrbLayer) {
+      lastOrbLayer = key
       const half = (spriteSize * ratio) / 2
-      const fromOpacity = 1 - smoothstep(0.35, 1, phase)
-      const toOpacity = smoothstep(0, 0.75, phase)
-      layers.orb.style.transform = `translate(${(ox - half) * pixelSize}px, ${(oy - half) * pixelSize}px) scale(${ratio})`
+      layers.orb.style.transform = `translate(${(ox - half) / scale}px, ${(oy - half) / scale}px) scale(${ratio})`
       layers.orb.style.opacity = orbAlpha.toFixed(3)
-      layers.orbFrom.style.opacity = fromOpacity.toFixed(3)
-      layers.orbTo.style.opacity = toOpacity.toFixed(3)
+      layers.orbFrom.style.opacity = (1 - smoothstep(0.35, 1, phase)).toFixed(3)
+      layers.orbTo.style.opacity = smoothstep(0, 0.75, phase).toFixed(3)
     }
 
     updateSurface(time, dt > 0)
     data.fill(0)
 
-    // Gravitational shockwaves on click
-    for (let r = 0; r < activeCount; r++) {
-      const front = activeFront[r]
-      const fade = activeAmp[r] / 5.2
-      const count = Math.min(180, Math.floor((TAU * front) / 2.2))
-      for (let k = 0; k < count; k++) {
-        if (hash(k * 29 + r * 977 + (front | 0)) > 0.6) continue
-        const ang = ((k + 0.5) / count) * TAU
-        plot(data, width, height, activeX[r] + Math.cos(ang) * front, activeY[r] + Math.sin(ang) * front, palette.hotGold, 0.6 * fade * dim)
-      }
-    }
-
-    // Gravitationally lensed stars (deflected radially away from the black shadow!)
+    // Einstein-deflected background stars
     for (let i = 0; i < starCount; i++) {
-      const pulse = 0.5 + 0.5 * Math.sin(time * 0.0013 + starPhase[i] * 6)
-      if (pulse < 0.52) continue
+      const pulse = 0.5 + 0.5 * Math.sin(time * 0.001 + starPhase[i] * 7)
+      if (pulse < 0.6) continue
       let sx = starX[i]
       let sy = starY[i]
       const dx = sx - ox
       const dy = sy - oy
-      const dist = Math.hypot(dx, dy)
-      if (dist < or * 1.05) continue
-      // Einstein ring radial deflection near the event horizon
-      if (dist < or * 3.8) {
-        const deflect = (or * or * 0.55) / Math.max(1, dist)
-        sx += (dx / dist) * deflect
-        sy += (dy / dist) * deflect
+      const d = Math.hypot(dx, dy)
+      if (d < or * 1.05) continue
+      if (d < or * 3.6) {
+        const def = (or * or * 0.5) / Math.max(1, d)
+        sx += (dx / d) * def
+        sy += (dy / d) * def
       }
-      plot(data, width, height, sx, sy, palette.star, Math.pow(pulse, 3) * 0.82)
+      plot(data, w, h, sx, sy, palette.star, pulse * pulse * pulse * 0.78)
     }
 
-    // Keplerian relativistic accretion disk particles
+    // Relativistic Keplerian silver dust
     for (let i = 0; i < diskCount; i++) {
-      if (dt > 0) diskAngle[i] += diskSpeed[i] * dt * speedBoost
-      const r = diskR[i] * or
+      if (dt > 0) diskAngle[i] += diskSpeed[i] * dt * boost
+      const r = diskRad[i] * or
       const c = Math.cos(diskAngle[i])
       const s = Math.sin(diskAngle[i])
       const eu = c * r
-      const ev = s * r * 0.21
-      // Hide back-half particles occulted directly behind the black shadow
+      const ev = s * r * 0.16
       if (s < 0 && Math.hypot(eu, ev) < or * 0.98) continue
-
       let px = ox + eu * COS_T - ev * SIN_T
       let py = oy + eu * SIN_T + ev * COS_T
-      if (px < -2 || py < -2 || px > width + 2 || py > height + 2) continue
-
-      if (pointerActive) {
-        const pdx = px - pointerX
-        const pdy = py - pointerY
-        const pdist = Math.hypot(pdx, pdy)
-        if (pdist < POINTER_RADIUS && pdist > 0.01) {
-          const push = (1 - pdist / POINTER_RADIUS) * 8
-          px += (pdx / pdist) * push
-          py += (pdy / pdist) * push
+      if (px < -2 || py < -2 || px > w + 2 || py > h + 2) continue
+      if (pActive) {
+        const dx = px - pointerX
+        const dy = py - pointerY
+        const d = Math.hypot(dx, dy)
+        if (d < pReach && d > 0.01) {
+          const push = (1 - d / pReach) * 14 * scale
+          px += (dx / d) * push
+          py += (dy / d) * push
         }
       }
-
-      const doppler = -c // left approaching (+1), right receding (-1)
-      const col =
-        doppler > 0.35
-          ? palette.photonWhite
-          : doppler > -0.1
-            ? palette.hotGold
-            : doppler > -0.55
-              ? palette.amber
-              : palette.ember
-      const alpha = (0.42 + 0.48 * (0.5 + 0.5 * doppler)) * (0.62 + excited * 0.38) * dim
-      plot(data, width, height, px, py, col, alpha)
+      const dop = 0.5 - c * 0.5
+      const col = dop > 0.6 ? palette.photon : dop > 0.3 ? palette.champagne : palette.pewter
+      plot(data, w, h, px, py, col, (0.3 + 0.52 * dop) * (0.52 + excited * 0.48) * dim)
     }
 
-    // Bayer Title pulled toward the singularity as you scroll!
     const step = dt / 16.67
-    const stiffness = 0.045 * step
-    const damping = Math.pow(0.84, step)
-    const waveWidth = 14
+    const stiff = 0.045 * step
+    const damp = Math.pow(0.84, step)
     for (let i = 0; i < titleCount; i++) {
-      const seed = titleSeed[i]
-      const q = smoothstep(seed * 0.5, seed * 0.5 + 0.5, dissolve)
-      // Spaghettification / infall drift toward the event horizon on scroll
-      const tx = titleHomeX[i] + (ox - titleHomeX[i]) * q * (0.35 + seed * 0.45)
-      const ty = titleHomeY[i] + (oy - titleHomeY[i]) * q * (0.35 + titleSeed2[i] * 0.45)
+      const s = titleSeed[i]
+      const q = smoothstep(s * 0.5, s * 0.5 + 0.5, dissolve)
+      const tx = titleHomeX[i] + (ox - titleHomeX[i]) * q * (0.35 + s * 0.4)
+      const ty = titleHomeY[i] + (oy - titleHomeY[i]) * q * (0.35 + s * 0.4)
       let x = titleX[i]
       let y = titleY[i]
-
       if (dt > 0) {
-        let vx = (titleVX[i] + (tx - x) * stiffness) * damping
-        let vy = (titleVY[i] + (ty - y) * stiffness) * damping
+        let vx = (titleVX[i] + (tx - x) * stiff) * damp
+        let vy = (titleVY[i] + (ty - y) * stiff) * damp
         x += vx * step
         y += vy * step
         titleVX[i] = vx
         titleVY[i] = vy
         titleX[i] = x
         titleY[i] = y
-      } else if (reducedMotion.matches) {
+      } else if (reduced.matches) {
         x = titleX[i] = tx
         y = titleY[i] = ty
       }
-
       let oxOff = 0
       let oyOff = 0
-      let crest = 0
-      if (pointerActive) {
-        const pdx = x - pointerX
-        const pdy = y - pointerY
-        const pdist = Math.hypot(pdx, pdy)
-        if (pdist < POINTER_RADIUS * 0.72 && pdist > 0.01) {
-          const push = (1 - pdist / (POINTER_RADIUS * 0.72)) * 5
-          oxOff += (pdx / pdist) * push
-          oyOff += (pdy / pdist) * push
-          crest += 0.45
+      if (pActive) {
+        const dx = x - pointerX
+        const dy = y - pointerY
+        const d = Math.hypot(dx, dy)
+        if (d < pReach * 0.85 && d > 0.01) {
+          const push = (1 - d / (pReach * 0.85)) * 10 * scale
+          oxOff = (dx / d) * push
+          oyOff = (dy / d) * push
         }
       }
-      for (let r = 0; r < activeCount; r++) {
-        const wdx = x - activeX[r]
-        const wdy = y - activeY[r]
-        const dist = Math.hypot(wdx, wdy) || 1
-        const delta = dist - activeFront[r]
-        if (delta <= -waveWidth || delta >= waveWidth) continue
-        const env = 1 - Math.abs(delta) / waveWidth
-        const push = Math.sin((delta / waveWidth) * Math.PI) * env * activeAmp[r]
-        oxOff += (wdx / dist) * push
-        oyOff += (wdy / dist) * push
-        crest += env
-      }
-
-      const alpha = 0.94 * (1 - 0.92 * q) * dim
-      const col = crest > 0.25 ? palette.hotGold : palette.ink
-      plot(data, width, height, x + oxOff, y + oyOff, col, alpha)
+      plot(data, w, h, x + oxOff, y + oyOff, palette.ink, 0.9 * (1 - 0.92 * q) * dim)
     }
 
     ctx.putImageData(image, 0, 0)
   }
 
-  const loop = (time) => {
-    const dt = lastTime ? Math.min(50, time - lastTime) : 16
-    lastTime = time
-    draw(time, dt)
+  const loop = (t) => {
+    const dt = lastTime ? Math.min(50, t - lastTime) : 16
+    lastTime = t
+    draw(t, dt)
     frame = requestAnimationFrame(loop)
   }
+  const stop = () => { if (frame !== null) cancelAnimationFrame(frame); frame = null; lastTime = 0 }
+  const start = () => { if (frame !== null || reduced.matches || document.hidden) return; frame = requestAnimationFrame(loop) }
+  const sync = () => { stop(); start(); if (frame === null) draw(performance.now(), 0) }
 
-  const stop = () => {
-    if (frame !== null) cancelAnimationFrame(frame)
-    frame = null
-    lastTime = 0
-  }
-
-  const start = () => {
-    if (frame !== null || reducedMotion.matches || document.hidden) return
-    frame = requestAnimationFrame(loop)
-  }
-
-  const sync = () => {
-    stop()
-    start()
-    if (frame === null) draw(performance.now(), 0)
-  }
-
-  const onScroll = () => {
-    scrollTarget = readScroll()
-    if (frame === null) {
-      scroll = scrollTarget
-      draw(performance.now(), 0)
-    }
-  }
-
+  const onScroll = () => { scrollTarget = readScroll(); if (frame === null) { scroll = scrollTarget; draw(performance.now(), 0) } }
   const onResize = () => {
     if (resizeTimer !== null) window.clearTimeout(resizeTimer)
     resizeTimer = window.setTimeout(() => {
       resizeTimer = null
-      if (window.innerWidth !== cssWidth || Math.abs(window.innerHeight - cssHeight) > 120) rebuild()
+      if (window.innerWidth !== cssW || Math.abs(window.innerHeight - cssH) > 120) rebuild()
     }, 120)
   }
-
-  const onPointerMove = (e) => {
-    pointerX = e.clientX / pixelSize
-    pointerY = e.clientY / pixelSize
-  }
-
-  const onPointerDown = (e) => {
-    if (frame === null) return
-    waveX[waveNext] = e.clientX / pixelSize
-    waveY[waveNext] = e.clientY / pixelSize
-    waveBirth[waveNext] = performance.now()
-    waveNext = (waveNext + 1) % WAVE_SLOTS
-  }
-
-  const onPointerLeave = () => {
-    pointerX = -1e5
-    pointerY = -1e5
-  }
+  const onPointerMove = (e) => { pointerX = e.clientX * scale; pointerY = e.clientY * scale }
+  const onPointerLeave = () => { pointerX = -1e5; pointerY = -1e5 }
 
   rebuild()
   sync()
   window.addEventListener('scroll', onScroll, { passive: true })
   window.addEventListener('resize', onResize, { passive: true })
   window.addEventListener('pointermove', onPointerMove, { passive: true })
-  window.addEventListener('pointerdown', onPointerDown, { passive: true })
   document.documentElement.addEventListener('pointerleave', onPointerLeave)
   document.addEventListener('visibilitychange', sync)
-  reducedMotion.addEventListener('change', sync)
+  reduced.addEventListener('change', sync)
 
   return {
-    setExcited(v) {
-      excitedTarget = v ? 1 : 0
-    },
-    setMode(m) {
-      if (m === currentMode) return
-      currentMode = m
-      rebuild()
-    },
-    setTheme(t) {
-      if (t === currentTheme) return
-      currentTheme = t
-      palette = PALETTES[currentTheme]
-      rebuild()
-    },
-    refreshScroll() {
-      scrollTarget = readScroll()
-      scroll = scrollTarget
-      updateOrb()
-      if (frame === null) draw(performance.now(), 0)
-    },
-    destroy() {
-      stop()
-      titleVersion++
-      delete host.dataset.sceneReady
-      if (resizeTimer !== null) window.clearTimeout(resizeTimer)
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('resize', onResize)
-      window.removeEventListener('pointermove', onPointerMove)
-      window.removeEventListener('pointerdown', onPointerDown)
-      document.documentElement.removeEventListener('pointerleave', onPointerLeave)
-      document.removeEventListener('visibilitychange', sync)
-      reducedMotion.removeEventListener('change', sync)
-    },
+    setExcited(v) { excitedTarget = v ? 1 : 0 },
+    setMode(m) { if (m !== currentMode) { currentMode = m; rebuild() } },
+    setTheme(t) { if (t !== currentTheme) { currentTheme = t; palette = PALETTES[t]; rebuild() } },
+    refreshScroll() { scrollTarget = readScroll(); scroll = scrollTarget; updateOrb(); if (frame === null) draw(performance.now(), 0) },
+    destroy() { stop(); titleVersion++ },
   }
 }
