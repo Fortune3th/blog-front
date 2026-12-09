@@ -395,21 +395,23 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
         const k = (hash(i * 11 + 6) * knotCount) | 0
         const gaussA = (u1 + u2 - 1) * 0.22
         const ang = knotAng[k] + gaussA
+        const lobe = scallopedShape(ang)
         const phi = u3 * TAU
-        const tubeR = 0.08 + Math.pow(u4, 1.4) * 0.24
+        const tubeR = (0.08 + Math.pow(u4, 1.4) * 0.24) * lobe
         const rad = knotR[k] + Math.cos(phi) * tubeR
+        const normR = rad / lobe
 
         x3 = Math.cos(ang) * rad
         y3 = Math.sin(ang) * rad * 0.8
         z3 = knotZ[k] * 0.55 + Math.sin(phi) * 0.48
         angOut = ang
 
-        if (rad < 0.82) {
+        if (normR < 0.82) {
           zone = 1
           bright = 0.42 + u4 * 0.35
-        } else if (rad < 1.05) {
+        } else if (normR < 1.05) {
           zone = u4 > 0.45 ? 3 : 2
-          bright = 0.52 + (1 - Math.abs(rad - 0.93) / 0.14) * 0.45
+          bright = 0.52 + Math.max(0, 1 - Math.abs(normR - 0.93) / 0.16) * 0.45
         } else {
           zone = 4
           bright = 0.38 + u4 * 0.42
@@ -420,13 +422,15 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
         const rayIdx = Math.floor(u1 * 28)
         const ang = (rayIdx / 28) * TAU + (u2 - 0.5) * 0.16
         const rayLen = 0.65 + 0.65 * hash(rayIdx * 31 + 7)
-        const rad = (1.04 + Math.pow(u3, 1.45) * 0.92 * rayLen) * scallopedShape(ang)
+        const lobe = scallopedShape(ang)
+        const normR = 1.04 + Math.pow(u3, 1.45) * 0.92 * rayLen
+        const rad = normR * lobe
         x3 = Math.cos(ang) * rad
         y3 = Math.sin(ang) * rad * 0.8
-        z3 = (u4 - 0.5) * 1.15 * (rad - 0.85)
+        z3 = (u4 - 0.5) * 1.15 * Math.max(0.15, normR - 0.85)
         angOut = ang
-        zone = rad < 1.32 && u2 > 0.4 ? 4 : 5
-        bright = (1 - Math.min(1, (rad - 1.04) / 1.05)) * 0.5
+        zone = normR < 1.32 && u2 > 0.4 ? 4 : 5
+        bright = (1 - Math.min(1, (normR - 1.04) / 1.05)) * 0.5
         spin = 0.000025 * (0.6 + u4 * 0.8)
       }
 
@@ -657,9 +661,9 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
     const pulseBand = 28 * scale
     const radScale = or * breathe
 
-    const tMorph1 = time * 0.00032
-    const tMorph2 = time * 0.00021
-    const tMorph3 = time * 0.00046
+    const tMorph1 = time * 0.00052
+    const tMorph2 = time * 0.00034
+    const tMorph3 = time * 0.00078
 
     for (let i = 0; i < cloudCount; i++) {
       // Gentle differential drift in the 3D barrel's X-Y plane
@@ -680,16 +684,19 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
       // Slow periodic boundary undulation (living multi-harmonic plasma lobes!)
       const a = pAng[i]
       const z = pZone[i]
-      const amp = z >= 4 ? 1.35 : z === 0 || z === 1 ? 0.68 : 1.0
+      const amp = z >= 4 ? 1.45 : z === 0 || z === 1 ? 0.68 : 1.05
       const morph =
         1 +
         amp *
-          (0.085 * Math.sin(a * 3 + tMorph1) +
-            0.058 * Math.cos(a * 5 - tMorph2) +
-            0.038 * Math.sin(a * 7 + tMorph3) +
-            0.028 * Math.cos(a * 2 - tMorph1 * 0.65))
-      x0 *= morph
-      y0 *= morph
+          (0.092 * Math.sin(a * 3 + tMorph1) +
+            0.064 * Math.cos(a * 5 - tMorph2) +
+            0.044 * Math.sin(a * 7 + tMorph3) +
+            0.048 * Math.cos(a * 2 - tMorph1 * 0.62))
+      const shear = 0.032 * amp * Math.sin(a * 4 - tMorph2 * 1.15)
+      const mx = x0 * morph - y0 * shear
+      const my = y0 * morph + x0 * shear
+      x0 = mx
+      y0 = my
 
       // 3D Roll -> Yaw -> Pitch rotation
       const xr = x0 * cr - y0 * sr
@@ -753,7 +760,6 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
       const depthShade = clamp01(0.58 + (0.65 - z2) * 0.34)
       const twinkle = 0.72 + 0.28 * Math.sin(time * 0.0022 + pPhase[i])
       const kinetic = clamp01(Math.hypot(vx, vy) * 0.22)
-      const z = pZone[i]
       const col =
         kinetic > 0.48
           ? palette.shellIvory
