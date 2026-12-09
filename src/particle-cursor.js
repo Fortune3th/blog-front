@@ -1,12 +1,12 @@
 // ============================================================================
-// Morphing Cosmic Particle Cursor (3 Live Shapes sharing 156 fine 1px grains)
-//   1. 'star'    ✦  Elongated 4-point celestial star (rotates 45° on link hover)
-//   2. 'reticle' ⌖  Observatory circular reticle + 4 cardinal ticks + pinpoint
-//   3. 'binary'  ◌  Central primary core + live orbiting binary companion & dust
+// Ultra-Fine Hairline Cosmic Particle Cursor (3 Live Morphing Shapes)
+//   1. 'star'    ✦  Needle-thin 4-point celestial star (0.85px Retina grains)
+//   2. 'reticle' ⌖  Single-strand observatory reticle + hairline cardinal ticks
+//   3. 'binary'  ◌  Pinpoint primary star + slender orbiting companion & dust
 // ============================================================================
 
-const PARTICLE_COUNT = 156
-const TRAIL_MS = 155
+const PARTICLE_COUNT = 128
+const TRAIL_MS = 145
 const STORAGE_KEY = 'shiyun-cursor-shape'
 
 export const CURSOR_SHAPES = [
@@ -15,16 +15,13 @@ export const CURSOR_SHAPES = [
   { id: 'binary', glyph: '◌', label: '星轨双星' },
 ]
 
+// Compact 5-point pinpoint anchor (razor-sharp hotspot without a fat center blob)
 const ANCHOR_OFFSETS = [
   [0, 0],
-  [1.2, 0],
-  [-1.2, 0],
-  [0, 1.2],
-  [0, -1.2],
-  [1.2, 1.2],
-  [-1.2, 1.2],
-  [1.2, -1.2],
-  [-1.2, -1.2],
+  [0.85, 0],
+  [-0.85, 0],
+  [0, 0.85],
+  [0, -0.85],
 ]
 
 function hash(v) {
@@ -34,38 +31,51 @@ function hash(v) {
   return ((t ^ (t >>> 16)) >>> 0) / 4294967296
 }
 
-// 1. Sharp 4-Point Celestial Star ✦ centered at (0,0)
+// 1. Needle-Thin 4-Point Celestial Star ✦ (slender tapered arms, pinpoint core)
 function buildStarOrigins() {
-  const pts = []
-  const R = 14.5
-  for (let y = -R; y <= R; y += 1.25) {
-    for (let x = -R; x <= R; x += 1.25) {
-      // Astroid star inequality: |x|^0.54 + |y|^0.54 <= R^0.54
-      const v = Math.pow(Math.abs(x), 0.54) + Math.pow(Math.abs(y), 0.54)
-      if (v <= Math.pow(R, 0.54)) {
-        pts.push({ x, y, r: Math.hypot(x, y) / R })
-      }
+  const out = []
+  for (let i = 0; i < ANCHOR_OFFSETS.length; i++) {
+    out.push({ x: ANCHOR_OFFSETS[i][0], y: ANCHOR_OFFSETS[i][1], r: 0.04 })
+  }
+  // 4 razor-thin tapered star spikes + delicate inner diamond waist
+  const armPoints = 22
+  const dirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ]
+  for (let d = 0; d < 4; d++) {
+    const [dx, dy] = dirs[d]
+    const px = -dy
+    const py = dx
+    for (let s = 1; s <= armPoints; s++) {
+      const t = s / armPoints
+      const dist = 1.4 + Math.pow(t, 1.12) * 12.6
+      // Ultra-slender taper: widest ~1.1px near center, 0px needle tip at end
+      const halfWidth = Math.pow(1 - t, 2.2) * 1.35
+      const side = (hash(d * 100 + s * 7) - 0.5) * 2 * halfWidth
+      out.push({ x: dx * dist + px * side, y: dy * dist + py * side, r: t })
     }
   }
-  // Ensure center core points come first for crisp anchor mapping
-  pts.sort((a, b) => a.r - b.r)
-  return Array.from({ length: PARTICLE_COUNT }, (_, i) => {
-    if (i < ANCHOR_OFFSETS.length) {
-      return { x: ANCHOR_OFFSETS[i][0], y: ANCHOR_OFFSETS[i][1], r: 0.06 }
-    }
-    const idx = Math.floor(((i - ANCHOR_OFFSETS.length) / (PARTICLE_COUNT - ANCHOR_OFFSETS.length)) * pts.length)
-    return pts[Math.min(pts.length - 1, idx)]
-  })
+  // Subtle diagonal micro-flares (45°) to complete the delicate star silhouette
+  const remaining = PARTICLE_COUNT - out.length
+  for (let i = 0; i < remaining; i++) {
+    const ang = ((i % 4) * 0.5 + 0.25) * Math.PI
+    const t = hash(i * 17 + 3)
+    const dist = 1.2 + Math.pow(t, 1.3) * 3.4
+    out.push({ x: Math.cos(ang) * dist, y: Math.sin(ang) * dist, r: 0.18 + t * 0.16 })
+  }
+  return out
 }
 
-// 2. Precision Astronomical Observatory Reticle ⌖ centered at (0,0)
+// 2. Single-Strand Astronomical Observatory Reticle ⌖
 function buildReticleOrigins() {
   const out = []
-  // 9 crisp center pinpoint particles
   for (let i = 0; i < ANCHOR_OFFSETS.length; i++) {
-    out.push({ x: ANCHOR_OFFSETS[i][0] * 0.85, y: ANCHOR_OFFSETS[i][1] * 0.85, r: 0.05 })
+    out.push({ x: ANCHOR_OFFSETS[i][0] * 0.75, y: ANCHOR_OFFSETS[i][1] * 0.75, r: 0.04 })
   }
-  // 4 cardinal needle ticks (N/S/E/W: 9 particles each = 36)
+  // 4 ultra-fine hairline cardinal ticks (7 particles each = 28)
   const dirs = [
     [1, 0],
     [-1, 0],
@@ -73,45 +83,44 @@ function buildReticleOrigins() {
     [0, -1],
   ]
   for (const [dx, dy] of dirs) {
-    for (let s = 0; s < 9; s++) {
-      const dist = 12.5 + s * 1.1
-      out.push({ x: dx * dist, y: dy * dist, r: Math.min(1, dist / 21) })
+    for (let s = 0; s < 7; s++) {
+      const dist = 11.2 + s * 0.95
+      out.push({ x: dx * dist, y: dy * dist, r: Math.min(1, dist / 18) })
     }
   }
-  // Remaining particles form a delicate fine circular ring (r = 11.5px)
+  // Single-strand crisp circular ring (r = 10px, jitter <= 0.25px)
   const ringCount = PARTICLE_COUNT - out.length
   for (let i = 0; i < ringCount; i++) {
     const ang = (i / ringCount) * Math.PI * 2
-    const jitter = (hash(i * 13 + 7) - 0.5) * 1.1
-    const rad = 11.5 + jitter
-    out.push({ x: Math.cos(ang) * rad, y: Math.sin(ang) * rad, r: 0.72 })
+    const rad = 10.0 + (hash(i * 13 + 7) - 0.5) * 0.35
+    out.push({ x: Math.cos(ang) * rad, y: Math.sin(ang) * rad, r: 0.68 })
   }
   return out
 }
 
-// 3. Orbiting Binary Star Metadata ◌ (positions computed dynamically each frame)
+// 3. Slender Orbiting Binary Star ◌
 const BINARY_META = Array.from({ length: PARTICLE_COUNT }, (_, i) => {
-  if (i < 22) {
-    // Dense primary star core at (0,0)
-    const ang = (i / 22) * Math.PI * 2
-    const rad = i < 9 ? Math.hypot(ANCHOR_OFFSETS[i][0], ANCHOR_OFFSETS[i][1]) * 0.7 : 1.5 + hash(i * 7) * 1.8
-    return { kind: 'core', x: Math.cos(ang) * rad, y: Math.sin(ang) * rad, r: 0.1 }
+  if (i < 12) {
+    // Crisp pinpoint primary star
+    const ang = (i / 12) * Math.PI * 2
+    const rad = i < 5 ? Math.hypot(ANCHOR_OFFSETS[i][0], ANCHOR_OFFSETS[i][1]) * 0.6 : 1.0 + hash(i * 7) * 0.7
+    return { kind: 'core', x: Math.cos(ang) * rad, y: Math.sin(ang) * rad, r: 0.06 }
   }
-  if (i < 46) {
-    // Companion moonlet cluster (24 grains orbiting tightly together!)
+  if (i < 26) {
+    // Tiny crisp companion starlet (14 fine grains)
     const ang = hash(i * 11 + 1) * Math.PI * 2
-    const rad = Math.sqrt(hash(i * 11 + 2)) * 2.6
-    return { kind: 'companion', ox: Math.cos(ang) * rad, oy: Math.sin(ang) * rad, r: 0.85 }
+    const rad = Math.sqrt(hash(i * 11 + 2)) * 1.45
+    return { kind: 'companion', ox: Math.cos(ang) * rad, oy: Math.sin(ang) * rad, r: 0.82 }
   }
-  // Delicate tilted elliptical orbital dust ring (110 grains)
-  const ang = ((i - 46) / (PARTICLE_COUNT - 46)) * Math.PI * 2
-  const rad = 11.5 + (hash(i * 13 + 3) - 0.5) * 3.8
+  // Razor-thin single-strand elliptical dust orbit (102 grains)
+  const ang = ((i - 26) / (PARTICLE_COUNT - 26)) * Math.PI * 2
+  const rad = 10.6 + (hash(i * 13 + 3) - 0.5) * 1.1
   return {
     kind: 'orbit',
     angle: ang,
     rad,
-    speed: 0.0014 * (0.75 + 0.5 * hash(i * 13 + 4)),
-    r: 0.75 + hash(i * 13 + 5) * 0.25,
+    speed: 0.0014 * (0.8 + 0.4 * hash(i * 13 + 4)),
+    r: 0.72 + hash(i * 13 + 5) * 0.24,
   }
 })
 
@@ -140,7 +149,6 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
   const bursts = []
   const history = []
 
-  // Live per-particle state (smoothly morphs between star / reticle / binary!)
   const particles = Array.from({ length: PARTICLE_COUNT }, (_, i) => {
     const o = STAR_ORIGINS[i]
     return {
@@ -148,7 +156,8 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
       y: o.y,
       vx: 0,
       vy: 0,
-      size: i < 9 ? 1.35 : i % 7 === 0 ? 1.45 : 1.1,
+      // Ultra-fine Retina hairline particle sizes (0.8px - 1.05px)
+      size: i < 5 ? 1.05 : i % 9 === 0 ? 1.0 : 0.82,
       phase: i * 0.77,
       rx: -80,
       ry: -80,
@@ -198,8 +207,8 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
       p.vy = 0
       if (p.anchor) continue
       const d = Math.hypot(p.x, p.y) || 1
-      p.vx = (p.x / d) * (3.6 + hash((p.phase * 100) | 0) * 2.4)
-      p.vy = (p.y / d) * (3.6 + hash((p.phase * 130) | 0) * 2.4)
+      p.vx = (p.x / d) * (3.2 + hash((p.phase * 100) | 0) * 2.2)
+      p.vy = (p.y / d) * (3.2 + hash((p.phase * 130) | 0) * 2.2)
     }
   }
 
@@ -240,35 +249,32 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
   const targetFor = (i, time, hb) => {
     if (shapeId === 'star') {
       const base = STAR_ORIGINS[i]
-      // Hovering interactive element smoothly rotates star 45° and breathes outward!
-      const ang = hb * (Math.PI / 4) + Math.sin(time * 0.0012) * 0.05
-      const sc = 1 + hb * 0.24
+      const ang = hb * (Math.PI / 4) + Math.sin(time * 0.0011) * 0.04
+      const sc = 1 + hb * 0.22
       const c = Math.cos(ang) * sc
       const s = Math.sin(ang) * sc
       return { x: base.x * c - base.y * s, y: base.x * s + base.y * c, lag: base.r }
     }
     if (shapeId === 'reticle') {
       const base = RETICLE_ORIGINS[i]
-      // Hovering interactive element subtly tightens the ring into a precision target lock
-      const isRingOrTick = i >= ANCHOR_OFFSETS.length
-      const sc = isRingOrTick ? 1 - hb * 0.16 : 1
+      const isOuter = i >= ANCHOR_OFFSETS.length
+      const sc = isOuter ? 1 - hb * 0.16 : 1
       const ang = hb * (Math.PI / 4)
       const c = Math.cos(ang) * sc
       const s = Math.sin(ang) * sc
       return { x: base.x * c - base.y * s, y: base.x * s + base.y * c, lag: base.r }
     }
-    // 'binary' — central star + live tilted elliptical companion orbit!
     const m = BINARY_META[i]
     const tilt = -0.45
     const ct = Math.cos(tilt)
     const st = Math.sin(tilt)
     const speedMult = 1 + hb * 1.4
     if (m.kind === 'core') {
-      return { x: m.x, y: m.y, lag: 0.06 }
+      return { x: m.x, y: m.y, lag: 0.05 }
     }
     if (m.kind === 'companion') {
       const orbitA = time * 0.0022 * speedMult
-      const rOrbit = 13.5 + hb * 2.5
+      const rOrbit = 12.0 + hb * 2.2
       const ex = Math.cos(orbitA) * rOrbit
       const ey = Math.sin(orbitA) * rOrbit * 0.56
       return { x: ex * ct - ey * st + m.ox, y: ex * st + ey * ct + m.oy, lag: 0.72 }
@@ -301,7 +307,6 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
     const ink = styles.getPropertyValue('--text-heading').trim() || '#f3f2ee'
     const accent = styles.getPropertyValue('--accent').trim() || ink
 
-    // Click embers
     for (let i = bursts.length - 1; i >= 0; i--) {
       const b = bursts[i]
       b.opacity *= 0.94
@@ -315,8 +320,8 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
         p.vy *= 0.87
         p.x += p.vx
         p.y += p.vy
-        ctx.globalAlpha = 0.58 * b.opacity
-        ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size)
+        ctx.globalAlpha = 0.55 * b.opacity
+        ctx.fillRect(p.x, p.y, p.size, p.size)
       }
     }
 
@@ -342,11 +347,10 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
           drawX = pointer.x + p.x
           drawY = pointer.y + p.y
         } else {
-          // Smoothly morph particle coordinates toward the active shape target!
           const pull = reform < 1 ? 1 - Math.pow(0.84, fs) : morphPull
           p.x += (tgt.x - p.x) * pull
           p.y += (tgt.y - p.y) * pull
-          const slow = Math.pow(Math.max(0, (tgt.lag - 0.18) / 0.82), 0.55)
+          const slow = Math.pow(Math.max(0, (tgt.lag - 0.16) / 0.84), 0.55)
           const tr = at(time - slow * TRAIL_MS)
           drawX = tr.x + p.x
           drawY = tr.y + p.y
@@ -354,11 +358,11 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
 
         p.rx = drawX
         p.ry = drawY
-        const shimmer = 0.58 + (Math.sin(time * 0.004 + p.phase) + 1) * 0.21
-        const isAccent = (pressed && p.anchor) || (shapeId === 'binary' && i >= 22 && i < 46) || (hoverBlend > 0.3 && i < 9)
+        const shimmer = 0.48 + (Math.sin(time * 0.004 + p.phase) + 1) * 0.22
+        const isAccent = (pressed && p.anchor) || (shapeId === 'binary' && i >= 12 && i < 26) || (hoverBlend > 0.3 && i < 5)
         ctx.fillStyle = isAccent ? accent : ink
-        ctx.globalAlpha = pressed && p.anchor ? 0.96 : shimmer * pressOpacity
-        ctx.fillRect(Math.round(drawX), Math.round(drawY), p.size, p.size)
+        ctx.globalAlpha = pressed && p.anchor ? 0.94 : shimmer * pressOpacity
+        ctx.fillRect(drawX, drawY, p.size, p.size)
       }
     }
     ctx.globalAlpha = 1
