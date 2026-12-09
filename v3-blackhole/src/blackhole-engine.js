@@ -43,6 +43,7 @@ const BAYER_4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) =
 
 const PULSE_SLOTS = 6
 const PULSE_LIFE = 2400
+const SHED_SLOTS = 1200
 const TITLE_TEXT = 'HORIZON'
 
 function hash(v) {
@@ -217,6 +218,17 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
   const actPAmp = new Float32Array(PULSE_SLOTS)
   let pulseNext = 0
 
+  // Event-Horizon Matter Emission Pool (tidal-stripped cursor matter: infall spirals + Hawking/tidal ejecta)
+  const shedX = new Float32Array(SHED_SLOTS)
+  const shedY = new Float32Array(SHED_SLOTS)
+  const shedVX = new Float32Array(SHED_SLOTS)
+  const shedVY = new Float32Array(SHED_SLOTS)
+  const shedLife = new Float32Array(SHED_SLOTS).fill(1)
+  const shedRate = new Float32Array(SHED_SLOTS)
+  const shedKind = new Uint8Array(SHED_SLOTS) // 0=infall tidal matter, 1=photon-ring slingshot, 2=Hawking blue-white spark
+  let shedNext = 0
+  let shedCarry = 0
+
   let scroll = 0
   let scrollTarget = 0
   let scrollVel = 0
@@ -255,6 +267,9 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
       lastPhaseOut = phase
       onPhaseChange(phase, currentMode)
     }
+
+    // Publish live Event Horizon geometry in CSS px so the cursor shares the exact gravity well
+    window.__BLACKHOLE_HORIZON__ = { x: ox / scale, y: oy / scale, r: or / scale }
 
     const key = `${(ox / scale) | 0},${(oy / scale) | 0},${(or / scale) | 0}`
     if (key === lastCssOrb) return
@@ -709,7 +724,138 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
       plotFn(data, w, h, px, py, col, alpha)
     }
 
-    // 3. Unified Title particles
+    // 3. Event-Horizon Matter Emission: crossing or grazing the Schwarzschild radius
+    // strips physical matter particles off the cursor into spiraling infall & luminous ejecta!
+    if (dt > 0 && ptrActive) {
+      const hdx = pointerX - ox
+      const hdy = pointerY - oy
+      const hDist = Math.hypot(hdx, hdy)
+      const tidalRadius = or * 2.05
+      if (hDist < tidalRadius) {
+        const insideHorizon = hDist < or * 1.05
+        const proximity = clamp01(1 - hDist / tidalRadius)
+        // Intense matter shedding inside the Event Horizon, gentler Roche-limit stripping outside
+        const emitRate = (insideHorizon ? 14 + ptrSpeed * 0.9 : 2.5 + proximity * 9 + ptrSpeed * 0.45) * step
+        shedCarry += emitRate
+        const countToSpawn = Math.min(28, Math.floor(shedCarry))
+        shedCarry -= countToSpawn
+
+        const invD = hDist > 0.5 ? 1 / hDist : 0
+        const rx = hDist > 0.5 ? hdx * invD : Math.cos(time * 0.01)
+        const ry = hDist > 0.5 ? hdy * invD : Math.sin(time * 0.01)
+        // Tangential Kerr frame-dragging direction around the horizon
+        const tx = -ry
+        const ty = rx
+
+        for (let s = 0; s < countToSpawn; s++) {
+          const i = shedNext
+          shedNext = (shedNext + 1) % SHED_SLOTS
+          const r1 = hash((i * 1973 + (time | 0) * 13 + s * 31) >>> 0)
+          const r2 = hash((i * 2971 + (time | 0) * 17 + s * 47) >>> 0)
+          const r3 = hash((i * 3571 + (time | 0) * 23 + s * 59) >>> 0)
+
+          const jitterAng = r1 * TAU
+          const jitterRad = Math.sqrt(r2) * (insideHorizon ? 8 : 5) * scale
+          shedX[i] = pointerX + Math.cos(jitterAng) * jitterRad
+          shedY[i] = pointerY + Math.sin(jitterAng) * jitterRad
+          shedLife[i] = 0
+
+          if (insideHorizon) {
+            if (r3 < 0.42) {
+              // Escaping relativistic matter / Hawking radiation sparks erupting outward across the horizon
+              shedKind[i] = r3 < 0.16 ? 2 : 1
+              const burstAng = Math.atan2(ry, rx) + (r1 - 0.5) * 2.8
+              const spd = (1.6 + r2 * 3.4) * scale
+              shedVX[i] = Math.cos(burstAng) * spd + ptrVX * 0.18
+              shedVY[i] = Math.sin(burstAng) * spd + ptrVY * 0.18
+              shedRate[i] = 1 / (680 + r2 * 950)
+            } else {
+              // Tidal-stripped matter swirling rapidly around & plunging into the singularity
+              shedKind[i] = 0
+              const tangSpd = (1.8 + r1 * 2.6) * scale
+              const radSpd = (0.35 + r2 * 1.1) * scale
+              shedVX[i] = tx * tangSpd - rx * radSpd + ptrVX * 0.22
+              shedVY[i] = ty * tangSpd - ry * radSpd + ptrVY * 0.22
+              shedRate[i] = 1 / (520 + r2 * 820)
+            }
+          } else {
+            // Outer Roche limit: matter peels off toward the photon sphere in curved tidal arcs
+            shedKind[i] = r3 < 0.24 ? 1 : 0
+            const tangSpd = (1.1 + r1 * 2.1) * scale
+            const pullSpd = (0.6 + r2 * 1.4) * scale
+            shedVX[i] = tx * tangSpd - rx * pullSpd + ptrVX * 0.25
+            shedVY[i] = ty * tangSpd - ry * pullSpd + ptrVY * 0.25
+            shedRate[i] = 1 / (700 + r2 * 1050)
+          }
+        }
+      }
+    }
+
+    // Integrate & render live shed horizon matter particles under real gravity + Kerr swirl!
+    const gravityStrength = or * 0.16 * step
+    const shedDrag = Math.pow(0.985, step || 1)
+    for (let i = 0; i < SHED_SLOTS; i++) {
+      const life = shedLife[i]
+      if (life >= 1) continue
+      let sx = shedX[i]
+      let sy = shedY[i]
+      let vx = shedVX[i]
+      let vy = shedVY[i]
+      const kind = shedKind[i]
+
+      if (dt > 0) {
+        const gdx = ox - sx
+        const gdy = oy - sy
+        const gd = Math.hypot(gdx, gdy) || 1
+        const gx = gdx / gd
+        const gy = gdy / gd
+
+        if (kind === 0) {
+          // Strong inward gravity + Kerr tangential frame-dragging swirl
+          const pull = Math.min(2.2 * scale, (gravityStrength * 2.6) / Math.max(or * 0.25, gd))
+          vx = (vx + (gx * pull - gy * pull * 0.42)) * shedDrag
+          vy = (vy + (gy * pull + gx * pull * 0.42)) * shedDrag
+          // Swallowed cleanly when collapsing right into the singularity core
+          if (gd < or * 0.14) {
+            shedLife[i] = 1
+            continue
+          }
+        } else {
+          // Escaping relativistic ejecta / Hawking sparks curve gracefully under gravity as they decelerate
+          const pull = Math.min(0.85 * scale, (gravityStrength * 0.85) / Math.max(or * 0.45, gd))
+          vx = (vx + gx * pull * 0.45 - gy * pull * 0.55) * Math.pow(0.962, step)
+          vy = (vy + gy * pull * 0.45 + gx * pull * 0.55) * Math.pow(0.962, step)
+        }
+
+        sx += vx * step
+        sy += vy * step
+        shedX[i] = sx
+        shedY[i] = sy
+        shedVX[i] = vx
+        shedVY[i] = vy
+        shedLife[i] = life + shedRate[i] * dt
+      }
+
+      const fade = Math.sin(clamp01(shedLife[i]) * Math.PI)
+      const col =
+        kind === 2
+          ? palette.icePlatinum
+          : kind === 1
+            ? life < 0.35
+              ? palette.photonWhite
+              : palette.champagne
+            : life < 0.45
+              ? palette.photonWhite
+              : palette.amber
+      const alpha = fade * (kind === 2 ? 0.92 : 0.82) * dim
+      plotFn(data, w, h, sx, sy, col, alpha)
+      // Tiny luminous motion micro-trail for fast relativistic matter
+      if (fade > 0.35) {
+        plotFn(data, w, h, sx - vx * 0.55, sy - vy * 0.55, col, alpha * 0.48)
+      }
+    }
+
+    // 4. Unified Title particles
     const titleStiff = 0.036 * step
     const titleDamp = Math.pow(0.86, step || 1)
     for (let i = 0; i < titleCount; i++) {
@@ -821,6 +967,10 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
     setMode(m) { if (m !== currentMode) { currentMode = m; rebuild() } },
     setTheme(t) { if (t !== currentTheme) { currentTheme = t; palette = PALETTES[t]; rebuild() } },
     refreshScroll() { scrollTarget = readScroll(); scroll = scrollTarget; updateOrb(); if (frame === null) draw(performance.now(), 0) },
-    destroy() { stop(); titleVersion++ },
+    destroy() {
+      stop()
+      titleVersion++
+      delete window.__BLACKHOLE_HORIZON__
+    },
   }
 }

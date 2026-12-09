@@ -374,6 +374,22 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
 
     if (visible) {
       const morphPull = 1 - Math.pow(0.74, fs)
+      // Sense live Black Hole Event Horizon gravity well for physical tidal stretching & tremor!
+      const bh = window.__BLACKHOLE_HORIZON__
+      let bhTidal = 0
+      let bhDirX = 0
+      let bhDirY = 0
+      if (bh && bh.r > 0) {
+        const bdx = bh.x - pointer.x
+        const bdy = bh.y - pointer.y
+        const bDist = Math.hypot(bdx, bdy)
+        if (bDist < bh.r * 1.95 && bDist > 0.5) {
+          bhTidal = Math.pow(Math.max(0, 1 - bDist / (bh.r * 1.95)), 1.35)
+          bhDirX = bdx / bDist
+          bhDirY = bdy / bDist
+        }
+      }
+
       for (let i = 0; i < PARTICLE_COUNT; i++) {
         const p = particles[i]
         const tgt = targetFor(i, time, hoverBlend)
@@ -401,6 +417,14 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
           const tr = at(time - slow * TRAIL_MS)
           drawX = tr.x + p.x
           drawY = tr.y + p.y
+
+          // Physical tidal spaghettification & quantum tremor when piercing the Event Horizon!
+          if (bhTidal > 0.02 && !p.anchor) {
+            const stretch = bhTidal * (2.5 + tgt.lag * 9.5)
+            const jitter = bhTidal * 2.2
+            drawX += bhDirX * stretch + Math.sin(time * 0.025 + p.phase * 7) * jitter
+            drawY += bhDirY * stretch + Math.cos(time * 0.021 + p.phase * 5) * jitter
+          }
         }
 
         p.rx = drawX
