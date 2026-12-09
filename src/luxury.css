@@ -342,6 +342,55 @@ a {
   background: var(--accent);
 }
 
+/* Preview-only whisper switcher (auto-hidden on standalone branches) */
+.edition-switcher {
+  position: fixed;
+  top: 1.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.2rem;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--bg-surface);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  opacity: 0.72;
+  transition: opacity 180ms ease;
+}
+
+.edition-switcher:hover {
+  opacity: 1;
+}
+
+.edition-switcher a {
+  padding: 0.28rem 0.62rem;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  transition: color 160ms ease, background-color 160ms ease;
+}
+
+.edition-switcher a:hover {
+  color: var(--text-heading);
+}
+
+.edition-switcher a[aria-current='true'] {
+  color: var(--text-heading);
+  background: var(--accent-dim);
+}
+
+@media (max-width: 639px) {
+  .edition-switcher a span {
+    display: none;
+  }
+}
+
 /* ==========================================================================
    Layout Containers & Hero Stage
    ========================================================================== */
