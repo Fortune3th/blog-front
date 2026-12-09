@@ -415,7 +415,30 @@ export function mountLuxuryBlog({ storageKey, brand, coordLabel, lightLabel, dar
     },
   })
 
-  mountFineCursor(document.getElementById('fine-cursor'))
+  const cursorCtrl = mountFineCursor(document.getElementById('fine-cursor'))
+
+  // Inject whisper cursor-shape cycler button (✦ 四芒星 / ⌖ 天文准星 / ◌ 星轨双星)
+  const utilityBar = document.querySelector('.utility-bar')
+  if (utilityBar) {
+    const curBtn = document.createElement('button')
+    curBtn.type = 'button'
+    curBtn.className = 'utility-btn'
+    const syncCurBtn = (shape) => {
+      if (!shape) return
+      curBtn.textContent = shape.glyph
+      curBtn.title = `光标形态：${shape.label}（点击或按 C 切换）`
+      curBtn.setAttribute('aria-label', `Cursor shape: ${shape.label}`)
+    }
+    syncCurBtn(cursorCtrl.getShape())
+    curBtn.addEventListener('click', () => syncCurBtn(cursorCtrl.cycleShape()))
+    utilityBar.insertBefore(curBtn, searchBtn)
+
+    document.addEventListener('keydown', (e) => {
+      if (state.searchOpen || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return
+      if (e.key.toLowerCase() === 'c') syncCurBtn(cursorCtrl.cycleShape())
+    })
+  }
 
   // Inject minimal 01–04 edition switcher only when browsing multi-edition preview
   if (/\/v[1-4]-/.test(window.location.pathname)) {
