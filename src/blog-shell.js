@@ -4,7 +4,7 @@
 // cmdk search palette, and hairline ReadingSurface.
 // ============================================================================
 
-import { mountFineCursor } from './cursor.js'
+import { mountFineCursor } from './cursor.js?v=3'
 
 const CLOSE_DELAY_MS = 380
 const HOVER_BUFFER = 42
