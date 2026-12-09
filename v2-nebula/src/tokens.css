@@ -1,9 +1,0 @@
-/* V2 · M57 Silver-Halide Plate — Whisper Glacial Accent */
-:root {
-  --accent: #9bc9d2;
-  --accent-dim: rgba(155, 201, 210, 0.14);
-}
-html[data-theme='light'] {
-  --accent: #2c5b66;
-  --accent-dim: rgba(44, 91, 102, 0.1);
-}
