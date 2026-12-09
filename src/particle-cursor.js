@@ -1,108 +1,162 @@
 // ============================================================================
-// Particle Cursor — 168-particle arrow with 180ms outer trail,
-// 9-particle hotspot anchor while pressed, and radial click embers.
+// Morphing Cosmic Particle Cursor (3 Live Shapes sharing 156 fine 1px grains)
+//   1. 'star'    ✦  Elongated 4-point celestial star (rotates 45° on link hover)
+//   2. 'reticle' ⌖  Observatory circular reticle + 4 cardinal ticks + pinpoint
+//   3. 'binary'  ◌  Central primary core + live orbiting binary companion & dust
 // ============================================================================
 
-const CURSOR_SIZE = 72
-const PARTICLE_COUNT = 168
-const CURSOR_HOTSPOT = { x: 28, y: 22 }
-const CURSOR_CENTER = { x: 35, y: 37 }
-const CURSOR_OUTER_RADIUS = 15
-const TRAIL_DURATION_MS = 180
+const PARTICLE_COUNT = 156
+const TRAIL_MS = 155
+const STORAGE_KEY = 'shiyun-cursor-shape'
+
+export const CURSOR_SHAPES = [
+  { id: 'star', glyph: '✦', label: '四芒星' },
+  { id: 'reticle', glyph: '⌖', label: '天文准星' },
+  { id: 'binary', glyph: '◌', label: '星轨双星' },
+]
 
 const ANCHOR_OFFSETS = [
   [0, 0],
-  [1.6, 0],
-  [0, 1.6],
-  [1.6, 1.6],
-  [-1.6, 0],
-  [0, -1.6],
-  [3.2, 1.6],
-  [1.6, 3.2],
-  [-1.6, -1.6],
+  [1.2, 0],
+  [-1.2, 0],
+  [0, 1.2],
+  [0, -1.2],
+  [1.2, 1.2],
+  [-1.2, 1.2],
+  [1.2, -1.2],
+  [-1.2, -1.2],
 ]
 
-const CURSOR_OUTLINE = [
-  [28, 22],
-  [28, 42],
-  [33, 37],
-  [36, 45],
-  [41, 43],
-  [38, 35],
-  [46, 35],
-]
-
-function isInsideOutline(x, y) {
-  let inside = false
-  for (let i = 0, prev = CURSOR_OUTLINE.length - 1; i < CURSOR_OUTLINE.length; prev = i++) {
-    const [x1, y1] = CURSOR_OUTLINE[i]
-    const [x2, y2] = CURSOR_OUTLINE[prev]
-    const crosses = y1 > y !== y2 > y
-    const edgeX = ((x2 - x1) * (y - y1)) / (y2 - y1) + x1
-    if (crosses && x < edgeX) inside = !inside
-  }
-  return inside
+function hash(v) {
+  let t = v >>> 0
+  t = Math.imul(t ^ (t >>> 16), 2146121005)
+  t = Math.imul(t ^ (t >>> 15), 2221713035)
+  return ((t ^ (t >>> 16)) >>> 0) / 4294967296
 }
 
-const ORIGINS = (() => {
+// 1. Sharp 4-Point Celestial Star ✦ centered at (0,0)
+function buildStarOrigins() {
   const pts = []
-  for (let y = 23; y < 46; y += 1.6) {
-    for (let x = 28; x < 47; x += 1.6) {
-      if (isInsideOutline(x, y)) pts.push({ x, y })
+  const R = 14.5
+  for (let y = -R; y <= R; y += 1.25) {
+    for (let x = -R; x <= R; x += 1.25) {
+      // Astroid star inequality: |x|^0.54 + |y|^0.54 <= R^0.54
+      const v = Math.pow(Math.abs(x), 0.54) + Math.pow(Math.abs(y), 0.54)
+      if (v <= Math.pow(R, 0.54)) {
+        pts.push({ x, y, r: Math.hypot(x, y) / R })
+      }
     }
   }
-  return Array.from({ length: PARTICLE_COUNT }, (_, i) => pts[Math.floor((i / PARTICLE_COUNT) * pts.length)])
-})()
+  // Ensure center core points come first for crisp anchor mapping
+  pts.sort((a, b) => a.r - b.r)
+  return Array.from({ length: PARTICLE_COUNT }, (_, i) => {
+    if (i < ANCHOR_OFFSETS.length) {
+      return { x: ANCHOR_OFFSETS[i][0], y: ANCHOR_OFFSETS[i][1], r: 0.06 }
+    }
+    const idx = Math.floor(((i - ANCHOR_OFFSETS.length) / (PARTICLE_COUNT - ANCHOR_OFFSETS.length)) * pts.length)
+    return pts[Math.min(pts.length - 1, idx)]
+  })
+}
 
-export function mountParticleCursor(canvas) {
-  const desktopPointer = window.matchMedia('(hover: hover) and (pointer: fine)')
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+// 2. Precision Astronomical Observatory Reticle ⌖ centered at (0,0)
+function buildReticleOrigins() {
+  const out = []
+  // 9 crisp center pinpoint particles
+  for (let i = 0; i < ANCHOR_OFFSETS.length; i++) {
+    out.push({ x: ANCHOR_OFFSETS[i][0] * 0.85, y: ANCHOR_OFFSETS[i][1] * 0.85, r: 0.05 })
+  }
+  // 4 cardinal needle ticks (N/S/E/W: 9 particles each = 36)
+  const dirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ]
+  for (const [dx, dy] of dirs) {
+    for (let s = 0; s < 9; s++) {
+      const dist = 12.5 + s * 1.1
+      out.push({ x: dx * dist, y: dy * dist, r: Math.min(1, dist / 21) })
+    }
+  }
+  // Remaining particles form a delicate fine circular ring (r = 11.5px)
+  const ringCount = PARTICLE_COUNT - out.length
+  for (let i = 0; i < ringCount; i++) {
+    const ang = (i / ringCount) * Math.PI * 2
+    const jitter = (hash(i * 13 + 7) - 0.5) * 1.1
+    const rad = 11.5 + jitter
+    out.push({ x: Math.cos(ang) * rad, y: Math.sin(ang) * rad, r: 0.72 })
+  }
+  return out
+}
+
+// 3. Orbiting Binary Star Metadata ◌ (positions computed dynamically each frame)
+const BINARY_META = Array.from({ length: PARTICLE_COUNT }, (_, i) => {
+  if (i < 22) {
+    // Dense primary star core at (0,0)
+    const ang = (i / 22) * Math.PI * 2
+    const rad = i < 9 ? Math.hypot(ANCHOR_OFFSETS[i][0], ANCHOR_OFFSETS[i][1]) * 0.7 : 1.5 + hash(i * 7) * 1.8
+    return { kind: 'core', x: Math.cos(ang) * rad, y: Math.sin(ang) * rad, r: 0.1 }
+  }
+  if (i < 46) {
+    // Companion moonlet cluster (24 grains orbiting tightly together!)
+    const ang = hash(i * 11 + 1) * Math.PI * 2
+    const rad = Math.sqrt(hash(i * 11 + 2)) * 2.6
+    return { kind: 'companion', ox: Math.cos(ang) * rad, oy: Math.sin(ang) * rad, r: 0.85 }
+  }
+  // Delicate tilted elliptical orbital dust ring (110 grains)
+  const ang = ((i - 46) / (PARTICLE_COUNT - 46)) * Math.PI * 2
+  const rad = 11.5 + (hash(i * 13 + 3) - 0.5) * 3.8
+  return {
+    kind: 'orbit',
+    angle: ang,
+    rad,
+    speed: 0.0014 * (0.75 + 0.5 * hash(i * 13 + 4)),
+    r: 0.75 + hash(i * 13 + 5) * 0.25,
+  }
+})
+
+const STAR_ORIGINS = buildStarOrigins()
+const RETICLE_ORIGINS = buildReticleOrigins()
+
+export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
+  const desktop = window.matchMedia('(hover: hover) and (pointer: fine)')
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   const ctx = canvas.getContext('2d')
-  if (!ctx) return { destroy() {} }
+  if (!ctx) return { setShape() {}, cycleShape() {}, getShape: () => 'star', destroy() {} }
+
+  const saved = localStorage.getItem(STORAGE_KEY)
+  let shapeId = CURSOR_SHAPES.some((s) => s.id === (initialShape || saved)) ? initialShape || saved : 'star'
 
   let frame = null
   let visible = false
   let pressed = false
+  let hoveringInteractive = false
+  let hoverBlend = 0
   let pressOpacity = 1
-  let pointer = { x: -CURSOR_SIZE, y: -CURSOR_SIZE }
-  let prevFrameTime = null
-  let reformProgress = 1
+  let pointer = { x: -80, y: -80 }
+  let prevTime = null
+  let reform = 1
   let disposed = false
   const bursts = []
   const history = []
 
-  const anchorIndices = ORIGINS.map(({ x, y }, index) => ({
-    index,
-    dist: Math.hypot(x - CURSOR_HOTSPOT.x, y - CURSOR_HOTSPOT.y),
-  }))
-    .sort((a, b) => a.dist - b.dist)
-    .slice(0, ANCHOR_OFFSETS.length)
-    .map(({ index }) => index)
-
-  const particles = ORIGINS.map(({ x, y }, index) => {
-    const slot = anchorIndices.indexOf(index)
+  // Live per-particle state (smoothly morphs between star / reticle / binary!)
+  const particles = Array.from({ length: PARTICLE_COUNT }, (_, i) => {
+    const o = STAR_ORIGINS[i]
     return {
-      originX: x,
-      originY: y,
-      x,
-      y,
+      x: o.x,
+      y: o.y,
       vx: 0,
       vy: 0,
-      size: index % 9 === 0 ? 1.75 : 1.35,
-      phase: index * 0.79,
-      renderX: -CURSOR_SIZE,
-      renderY: -CURSOR_SIZE,
-      anchor:
-        slot === -1
-          ? null
-          : {
-              x: CURSOR_HOTSPOT.x + ANCHOR_OFFSETS[slot][0],
-              y: CURSOR_HOTSPOT.y + ANCHOR_OFFSETS[slot][1],
-            },
+      size: i < 9 ? 1.35 : i % 7 === 0 ? 1.45 : 1.1,
+      phase: i * 0.77,
+      rx: -80,
+      ry: -80,
+      anchor: i < ANCHOR_OFFSETS.length ? { x: ANCHOR_OFFSETS[i][0], y: ANCHOR_OFFSETS[i][1] } : null,
     }
   })
 
-  const isEnabled = () => desktopPointer.matches && !reducedMotion.matches
+  const enabled = () => desktop.matches && !reduced.matches
 
   const resize = () => {
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
@@ -111,178 +165,199 @@ export function mountParticleCursor(canvas) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   }
 
-  const updateCapability = () => {
-    const active = isEnabled()
+  const syncCap = () => {
+    const active = enabled()
+    document.documentElement.classList.toggle('fine-cursor-active', active)
     document.documentElement.classList.toggle('particle-cursor-active', active)
     if (!active) {
       pressed = false
       pressOpacity = 1
-      reformProgress = 1
+      reform = 1
       bursts.length = 0
       canvas.style.opacity = '0'
-      for (const p of particles) {
-        p.x = p.originX
-        p.y = p.originY
-        p.vx = 0
-        p.vy = 0
-      }
       return
     }
     start()
   }
 
-  const onMove = (event) => {
-    const t = event.timeStamp || performance.now()
-    pointer = { x: event.clientX, y: event.clientY }
+  const onMove = (e) => {
+    const t = e.timeStamp || performance.now()
+    pointer = { x: e.clientX, y: e.clientY }
     history.push({ x: pointer.x, y: pointer.y, time: t })
-    while (history.length > 1 && history[0].time < t - TRAIL_DURATION_MS) {
-      history.shift()
-    }
+    while (history.length > 1 && history[0].time < t - TRAIL_MS) history.shift()
+    const el = e.target
+    hoveringInteractive = Boolean(el && el.closest && el.closest('a, button, input, [role="button"]'))
     visible = true
   }
 
   const onDown = () => {
-    if (!isEnabled()) return
+    if (!enabled()) return
     pressed = true
     for (const p of particles) {
-      p.x = p.originX
-      p.y = p.originY
       p.vx = 0
       p.vy = 0
       if (p.anchor) continue
-      const dx = p.x - CURSOR_CENTER.x
-      const dy = p.y - CURSOR_CENTER.y
-      const dist = Math.hypot(dx, dy) || 1
-      p.vx += (dx / dist) * 5.4
-      p.vy += (dy / dist) * 5.4
+      const d = Math.hypot(p.x, p.y) || 1
+      p.vx = (p.x / d) * (3.6 + hash((p.phase * 100) | 0) * 2.4)
+      p.vy = (p.y / d) * (3.6 + hash((p.phase * 130) | 0) * 2.4)
     }
   }
 
   const onUp = () => {
-    if (!isEnabled() || !pressed) return
+    if (!enabled() || !pressed) return
     pressed = false
-    reformProgress = 0
+    reform = 0
     if (pressOpacity > 0.01) {
       bursts.push({
         opacity: pressOpacity,
-        particles: particles
+        items: particles
           .filter((p) => !p.anchor)
-          .map(({ renderX, renderY, vx, vy, size, phase }) => ({
-            x: renderX,
-            y: renderY,
-            vx,
-            vy,
-            size,
-            phase,
-          })),
+          .map(({ rx, ry, vx, vy, size, phase }) => ({ x: rx, y: ry, vx, vy, size, phase })),
       })
     }
     for (const p of particles) {
-      p.x = CURSOR_CENTER.x
-      p.y = CURSOR_CENTER.y
+      p.x *= 0.25
+      p.y *= 0.25
       p.vx = 0
       p.vy = 0
     }
   }
 
-  const pointerAt = (targetTime) => {
-    if (!history.length || targetTime >= history[history.length - 1].time) return pointer
-    const oldest = history[0]
-    if (targetTime <= oldest.time) return oldest
+  const at = (t) => {
+    if (!history.length || t >= history[history.length - 1].time) return pointer
+    const first = history[0]
+    if (t <= first.time) return first
     for (let i = history.length - 1; i > 0; i--) {
-      const before = history[i - 1]
-      const after = history[i]
-      if (targetTime < before.time || targetTime > after.time) continue
-      const ratio = (targetTime - before.time) / Math.max(0.001, after.time - before.time)
-      return {
-        x: before.x + (after.x - before.x) * ratio,
-        y: before.y + (after.y - before.y) * ratio,
-      }
+      const a = history[i - 1]
+      const b = history[i]
+      if (t < a.time || t > b.time) continue
+      const k = (t - a.time) / Math.max(0.001, b.time - a.time)
+      return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }
     }
-    return oldest
+    return first
+  }
+
+  const targetFor = (i, time, hb) => {
+    if (shapeId === 'star') {
+      const base = STAR_ORIGINS[i]
+      // Hovering interactive element smoothly rotates star 45° and breathes outward!
+      const ang = hb * (Math.PI / 4) + Math.sin(time * 0.0012) * 0.05
+      const sc = 1 + hb * 0.24
+      const c = Math.cos(ang) * sc
+      const s = Math.sin(ang) * sc
+      return { x: base.x * c - base.y * s, y: base.x * s + base.y * c, lag: base.r }
+    }
+    if (shapeId === 'reticle') {
+      const base = RETICLE_ORIGINS[i]
+      // Hovering interactive element subtly tightens the ring into a precision target lock
+      const isRingOrTick = i >= ANCHOR_OFFSETS.length
+      const sc = isRingOrTick ? 1 - hb * 0.16 : 1
+      const ang = hb * (Math.PI / 4)
+      const c = Math.cos(ang) * sc
+      const s = Math.sin(ang) * sc
+      return { x: base.x * c - base.y * s, y: base.x * s + base.y * c, lag: base.r }
+    }
+    // 'binary' — central star + live tilted elliptical companion orbit!
+    const m = BINARY_META[i]
+    const tilt = -0.45
+    const ct = Math.cos(tilt)
+    const st = Math.sin(tilt)
+    const speedMult = 1 + hb * 1.4
+    if (m.kind === 'core') {
+      return { x: m.x, y: m.y, lag: 0.06 }
+    }
+    if (m.kind === 'companion') {
+      const orbitA = time * 0.0022 * speedMult
+      const rOrbit = 13.5 + hb * 2.5
+      const ex = Math.cos(orbitA) * rOrbit
+      const ey = Math.sin(orbitA) * rOrbit * 0.56
+      return { x: ex * ct - ey * st + m.ox, y: ex * st + ey * ct + m.oy, lag: 0.72 }
+    }
+    const a = m.angle + time * m.speed * speedMult
+    const rO = m.rad * (1 + hb * 0.16)
+    const ex = Math.cos(a) * rO
+    const ey = Math.sin(a) * rO * 0.56
+    return { x: ex * ct - ey * st, y: ex * st + ey * ct, lag: m.r }
   }
 
   const render = (time) => {
     frame = null
-    if (!isEnabled() || document.hidden) {
+    if (!enabled() || document.hidden) {
       canvas.style.opacity = '0'
       return
     }
     frame = requestAnimationFrame(render)
-    const frameScale = prevFrameTime ? Math.min(2.5, Math.max(0.5, (time - prevFrameTime) / 16.67)) : 1
-    prevFrameTime = time
-
+    const fs = prevTime ? Math.min(2.5, Math.max(0.5, (time - prevTime) / 16.67)) : 1
+    prevTime = time
     canvas.style.opacity = visible ? '1' : '0'
-    const cursorX = pointer.x - CURSOR_HOTSPOT.x
-    const cursorY = pointer.y - CURSOR_HOTSPOT.y
+
     ctx.clearRect(0, 0, window.innerWidth, window.innerHeight)
 
-    pressOpacity += ((pressed ? 0 : 1) - pressOpacity) * (pressed ? 0.055 : 0.09)
-    if (!pressed && reformProgress < 1) {
-      reformProgress = Math.min(1, reformProgress + 0.075 * frameScale)
-    }
+    hoverBlend += ((hoveringInteractive ? 1 : 0) - hoverBlend) * Math.min(1, 0.14 * fs)
+    pressOpacity += ((pressed ? 0 : 1) - pressOpacity) * (pressed ? 0.06 : 0.095)
+    if (!pressed && reform < 1) reform = Math.min(1, reform + 0.08 * fs)
 
     const styles = getComputedStyle(document.documentElement)
-    const inkColor = styles.getPropertyValue('--text-heading').trim() || '#f5efe4'
-    const accentColor = styles.getPropertyValue('--accent').trim() || '#e8b566'
+    const ink = styles.getPropertyValue('--text-heading').trim() || '#f3f2ee'
+    const accent = styles.getPropertyValue('--accent').trim() || ink
 
-    // Residual radial click bursts in amber accent
-    ctx.fillStyle = accentColor
+    // Click embers
     for (let i = bursts.length - 1; i >= 0; i--) {
-      const burst = bursts[i]
-      burst.opacity *= 0.95
-      if (burst.opacity < 0.01) {
+      const b = bursts[i]
+      b.opacity *= 0.94
+      if (b.opacity < 0.01) {
         bursts.splice(i, 1)
         continue
       }
-      for (const p of burst.particles) {
-        p.vx *= 0.88
-        p.vy *= 0.88
+      ctx.fillStyle = accent
+      for (const p of b.items) {
+        p.vx *= 0.87
+        p.vy *= 0.87
         p.x += p.vx
         p.y += p.vy
-        ctx.globalAlpha = (0.48 + (Math.sin(time * 0.004 + p.phase) + 1) * 0.2) * burst.opacity
+        ctx.globalAlpha = 0.58 * b.opacity
         ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size)
       }
     }
 
     if (visible) {
-      for (const p of particles) {
-        const lag = Math.min(
-          1,
-          Math.hypot(p.originX - CURSOR_CENTER.x, p.originY - CURSOR_CENTER.y) / CURSOR_OUTER_RADIUS
-        )
-        const slow = Math.pow(Math.max(0, (lag - 0.25) / 0.75), 0.42)
+      const morphPull = 1 - Math.pow(0.76, fs)
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        const p = particles[i]
+        const tgt = targetFor(i, time, hoverBlend)
         let drawX
         let drawY
 
         if (pressed && p.anchor) {
-          const pull = 1 - Math.pow(0.65, frameScale)
+          const pull = 1 - Math.pow(0.65, fs)
           p.x += (p.anchor.x - p.x) * pull
           p.y += (p.anchor.y - p.y) * pull
-          drawX = cursorX + p.x
-          drawY = cursorY + p.y
+          drawX = pointer.x + p.x
+          drawY = pointer.y + p.y
         } else if (pressed) {
-          p.vx *= Math.pow(0.78, frameScale)
-          p.vy *= Math.pow(0.78, frameScale)
-          p.x += p.vx * frameScale
-          p.y += p.vy * frameScale
-          drawX = cursorX + p.x
-          drawY = cursorY + p.y
-        } else if (reformProgress < 1) {
-          const expand = 1 - Math.pow(1 - reformProgress, 3)
-          drawX = cursorX + CURSOR_CENTER.x + (p.originX - CURSOR_CENTER.x) * expand
-          drawY = cursorY + CURSOR_CENTER.y + (p.originY - CURSOR_CENTER.y) * expand
+          p.vx *= Math.pow(0.79, fs)
+          p.vy *= Math.pow(0.79, fs)
+          p.x += p.vx * fs
+          p.y += p.vy * fs
+          drawX = pointer.x + p.x
+          drawY = pointer.y + p.y
         } else {
-          const trail = pointerAt(time - slow * TRAIL_DURATION_MS)
-          drawX = trail.x - CURSOR_HOTSPOT.x + p.originX
-          drawY = trail.y - CURSOR_HOTSPOT.y + p.originY
+          // Smoothly morph particle coordinates toward the active shape target!
+          const pull = reform < 1 ? 1 - Math.pow(0.84, fs) : morphPull
+          p.x += (tgt.x - p.x) * pull
+          p.y += (tgt.y - p.y) * pull
+          const slow = Math.pow(Math.max(0, (tgt.lag - 0.18) / 0.82), 0.55)
+          const tr = at(time - slow * TRAIL_MS)
+          drawX = tr.x + p.x
+          drawY = tr.y + p.y
         }
 
-        p.renderX = drawX
-        p.renderY = drawY
-        const shimmer = 0.5 + (Math.sin(time * 0.004 + p.phase) + 1) * 0.22
-        ctx.fillStyle = pressed && p.anchor ? accentColor : inkColor
-        ctx.globalAlpha = pressed && p.anchor ? 0.68 + shimmer * 0.32 : shimmer * pressOpacity
+        p.rx = drawX
+        p.ry = drawY
+        const shimmer = 0.58 + (Math.sin(time * 0.004 + p.phase) + 1) * 0.21
+        const isAccent = (pressed && p.anchor) || (shapeId === 'binary' && i >= 22 && i < 46) || (hoverBlend > 0.3 && i < 9)
+        ctx.fillStyle = isAccent ? accent : ink
+        ctx.globalAlpha = pressed && p.anchor ? 0.96 : shimmer * pressOpacity
         ctx.fillRect(Math.round(drawX), Math.round(drawY), p.size, p.size)
       }
     }
@@ -290,36 +365,50 @@ export function mountParticleCursor(canvas) {
   }
 
   function start() {
-    if (!disposed && frame === null && isEnabled() && !document.hidden) {
-      prevFrameTime = null
+    if (!disposed && frame === null && enabled() && !document.hidden) {
+      prevTime = null
       frame = requestAnimationFrame(render)
     }
   }
 
+  function setShape(nextId) {
+    if (!CURSOR_SHAPES.some((s) => s.id === nextId)) return
+    shapeId = nextId
+    localStorage.setItem(STORAGE_KEY, shapeId)
+    if (onShapeChange) onShapeChange(CURSOR_SHAPES.find((s) => s.id === shapeId))
+  }
+
+  function cycleShape() {
+    const idx = CURSOR_SHAPES.findIndex((s) => s.id === shapeId)
+    const next = CURSOR_SHAPES[(idx + 1) % CURSOR_SHAPES.length]
+    setShape(next.id)
+    return next
+  }
+
   resize()
-  updateCapability()
+  syncCap()
   window.addEventListener('pointermove', onMove, { passive: true })
   window.addEventListener('pointerdown', onDown, { passive: true })
   window.addEventListener('pointerup', onUp, { passive: true })
   window.addEventListener('pointercancel', onUp, { passive: true })
   window.addEventListener('resize', resize, { passive: true })
-  desktopPointer.addEventListener('change', updateCapability)
-  reducedMotion.addEventListener('change', updateCapability)
+  desktop.addEventListener('change', syncCap)
+  reduced.addEventListener('change', syncCap)
   document.addEventListener('visibilitychange', start)
 
+  if (onShapeChange) onShapeChange(CURSOR_SHAPES.find((s) => s.id === shapeId))
+
   return {
+    setShape,
+    cycleShape,
+    getShape: () => CURSOR_SHAPES.find((s) => s.id === shapeId),
     destroy() {
       disposed = true
       if (frame !== null) cancelAnimationFrame(frame)
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerdown', onDown)
-      window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onUp)
-      window.removeEventListener('resize', resize)
-      desktopPointer.removeEventListener('change', updateCapability)
-      reducedMotion.removeEventListener('change', updateCapability)
-      document.removeEventListener('visibilitychange', start)
+      document.documentElement.classList.remove('fine-cursor-active')
       document.documentElement.classList.remove('particle-cursor-active')
     },
   }
 }
+
+export const mountParticleCursor = mountFineCursor

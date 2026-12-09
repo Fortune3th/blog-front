@@ -783,7 +783,27 @@ function init() {
     },
   })
 
-  mountParticleCursor(document.getElementById('particle-cursor'))
+  const cursorCtrl = mountParticleCursor(document.getElementById('particle-cursor'))
+  const utilCluster = document.querySelector('.utility-cluster')
+  if (utilCluster && cursorCtrl && cursorCtrl.cycleShape) {
+    const curBtn = document.createElement('button')
+    curBtn.type = 'button'
+    curBtn.className = 'utility-btn'
+    const syncCurBtn = (shape) => {
+      if (!shape) return
+      curBtn.textContent = shape.glyph
+      curBtn.title = `光标形态：${shape.label}（点击或按 C 切换）`
+      curBtn.setAttribute('aria-label', `Cursor shape: ${shape.label}`)
+    }
+    syncCurBtn(cursorCtrl.getShape())
+    curBtn.addEventListener('click', () => syncCurBtn(cursorCtrl.cycleShape()))
+    utilCluster.insertBefore(curBtn, searchBtn)
+    document.addEventListener('keydown', (e) => {
+      if (state.searchOpen || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return
+      if (e.key.toLowerCase() === 'c') syncCurBtn(cursorCtrl.cycleShape())
+    })
+  }
 
   const footerGlyphSlot = document.getElementById('footer-glyph')
   if (footerGlyphSlot) footerGlyphSlot.innerHTML = eclipseGlyphSVG(0.5)
