@@ -186,10 +186,10 @@ function sceneLayout(w, h, mode) {
     }
   }
   return {
-    orbFrom: { x: w * 0.12, y: h * 0.12, r: Math.max(210, minSide * 0.44) },
-    orbTo: { x: w * 0.82, y: h * 0.19, r: Math.min(125, Math.max(70, minSide * 0.12)) },
-    titleCenter: { x: w * 0.76, y: h * 0.76 },
-    titleSize: Math.min(62, Math.max(36, Math.min(w * 0.044, h * 0.068))),
+    orbFrom: { x: w * 0.33, y: h * 0.44, r: Math.min(220, Math.max(145, minSide * 0.285)) },
+    orbTo: { x: w * 0.82, y: h * 0.19, r: Math.min(100, Math.max(62, minSide * 0.105)) },
+    titleCenter: { x: w * 0.77, y: h * 0.76 },
+    titleSize: Math.min(60, Math.max(36, Math.min(w * 0.042, h * 0.066))),
   }
 }
 
@@ -440,21 +440,21 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
 
       // Evaluate Tombaugh Heart & Cthulhu Macula in rotating planet-fixed 3D coordinates!
       const onFrontHemi = rz > 0.05
-      const hx = (rx - 0.34) * 3.1 + (ry - 0.34) * 0.42
-      const hy = -(ry - 0.34) * 3.15 + (rx - 0.34) * 0.4
-      const a = hx * hx + hy * hy - 0.58
+      const hx = (rx - 0.18) * 2.75 + (ry - 0.12) * 0.35
+      const hy = -(ry - 0.08) * 2.85 + (rx - 0.18) * 0.32
+      const a = hx * hx + hy * hy - 0.6
       const inHeart = onFrontHemi && a * a * a - hx * hx * hy * hy * hy * 1.15 < 0
 
       const geo = valueNoise(rx * 4.5 + 8.1, ry * 4.5 + rz * 3.2, 0x71b)
-      const inCthulhu = !inHeart && geo < 0.44 && ry > 0.06
+      const inCthulhu = !inHeart && geo < 0.44 && ry > 0.08 && rx < 0.35
 
       const lambert = dx * lx + dy * ly + nz * lz
-      const rimScatter = Math.pow(1 - nz, 3.6) * (0.28 + 0.72 * phase)
-      const albedo = inHeart ? 1.0 : inCthulhu ? 0.34 : 0.68 * (0.85 + 0.3 * geo)
-      const dayLit = lambert > 0 ? albedo * Math.pow(lambert, 0.78) : 0
-      const b = clamp01(Math.max(dayLit * (1 - phase * 0.88), rimScatter, albedo * 0.06))
+      const rimScatter = Math.pow(1 - nz, 3.4) * (0.34 + 0.66 * phase)
+      const albedo = inHeart ? 1.0 : inCthulhu ? 0.36 : 0.74 * (0.85 + 0.3 * geo)
+      const dayLit = lambert > 0 ? albedo * Math.pow(lambert, 0.68) : 0
+      const b = clamp01(Math.max(dayLit * (1 - phase * 0.88), rimScatter, albedo * 0.09))
 
-      const prob = palette.light ? 0.04 + 0.78 * (1 - b) : 0.05 + 0.78 * Math.pow(b, 0.9)
+      const prob = palette.light ? 0.04 + 0.82 * (1 - b) : 0.07 + 0.84 * Math.pow(b, 0.82)
       const roll = hash(Math.imul(texel, 0x9e3779b1) ^ salt)
       const idx = texel * 4
       if (roll >= prob) {

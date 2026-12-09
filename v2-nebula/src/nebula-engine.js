@@ -1,52 +1,45 @@
 // ============================================================================
-// V2 · M57 Ring Nebula — Unified Cosmic Fluid & Radiation-Pressure Engine
-//   - Living rotating/breathing volumetric plate + 9,500 momentum gas particles
-//   - Persistent (dx, dy, vx, vy) inertia: mouse wind creates real fluid wakes
-//   - Unified 3D depth parallax (camX, camY) across stars, nebula, dust & title
-//   - Click launches a White Dwarf radiation pressure wave accelerating all matter
+// V2 · M57 Ring Nebula — True 3D Volumetric Scattered Point-Cloud Engine
+//   - 16,500 scattered 3D particles forming a hollow barrel-torus nebula in 3D space
+//   - Additive optical light accumulation in dark mode (natural limb brightening,
+//     luminous filament knots, airy transparent cavity — zero solid flat bands!)
+//   - Real 3D perspective rotation (mouse tilts 3D yaw & pitch around the barrel!)
+//   - Persistent momentum (dx, dy, vx, vy) for mouse wind wakes & click shockwaves
 // ============================================================================
 
 const PALETTES = {
   dark: {
     light: false,
-    bg: [7, 7, 9],
-    cavityDeep: [24, 44, 58],
-    cavityMist: [98, 152, 162],
-    shellSilver: [236, 235, 230],
-    shellWarm: [206, 188, 162],
-    shockRose: [158, 96, 92],
-    haloAsh: [48, 56, 74],
-    star: [214, 218, 228],
-    ink: [240, 239, 234],
+    bg: [6, 7, 11],
+    cavityCore: [64, 156, 212],
+    cavityTeal: [98, 210, 198],
+    shellGold: [242, 196, 134],
+    shellIvory: [252, 248, 240],
+    shockCoral: [228, 108, 100],
+    haloIndigo: [94, 112, 178],
+    star: [224, 232, 246],
+    ink: [244, 242, 236],
   },
   light: {
     light: true,
     bg: [246, 245, 242],
-    cavityDeep: [68, 94, 108],
-    cavityMist: [118, 142, 150],
-    shellSilver: [26, 28, 32],
-    shellWarm: [82, 74, 68],
-    shockRose: [126, 74, 70],
-    haloAsh: [172, 174, 178],
-    star: [92, 96, 104],
-    ink: [22, 22, 26],
+    cavityCore: [34, 96, 134],
+    cavityTeal: [46, 132, 136],
+    shellGold: [164, 104, 52],
+    shellIvory: [28, 32, 40],
+    shockCoral: [158, 66, 62],
+    haloIndigo: [112, 122, 148],
+    star: [88, 94, 108],
+    ink: [22, 24, 28],
   },
 }
 
 const MAX_BUFFER_PIXELS = 1_450_000
 const MAX_TITLE_PARTICLES = 24_000
-const WIND_RADIUS = 105
+const WIND_RADIUS = 110
 const TAU = Math.PI * 2
 const BAYER_4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
 
-const TILT = -0.3
-const COS_T = Math.cos(TILT)
-const SIN_T = Math.sin(TILT)
-const ASPECT = 0.79
-
-const SURFACE_BUCKETS = 90
-const SURFACE_TICK_MS = 1000 / 60
-const SURFACE_PHASE_STEP = 0.025
 const PULSE_SLOTS = 6
 const PULSE_LIFE = 2400
 const TITLE_TEXT = 'SHIYUN'
@@ -71,33 +64,28 @@ function clamp01(x) {
   return x < 0 ? 0 : x > 1 ? 1 : x
 }
 
-function valueNoise(x, y, seed = 0x51ed) {
-  const xi = Math.floor(x)
-  const yi = Math.floor(y)
-  const xf = x - xi
-  const yf = y - yi
-  const u = xf * xf * (3 - 2 * xf)
-  const v = yf * yf * (3 - 2 * yf)
-  const a = pixelHash(xi, yi, seed)
-  const b = pixelHash(xi + 1, yi, seed)
-  const c = pixelHash(xi, yi + 1, seed)
-  const d = pixelHash(xi + 1, yi + 1, seed)
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
+// Additive optical light plot for dark emissive space (overlapping 3D filaments glow!)
+function plotAdd(data, w, h, x, y, col, alpha) {
+  const ix = Math.floor(x + 0.5)
+  const iy = Math.floor(y + 0.5)
+  if (ix < 0 || iy < 0 || ix >= w || iy >= h || alpha <= 0.01) return
+  const idx = (iy * w + ix) * 4
+  const a = alpha > 1 ? 1 : alpha
+  const prevA = data[idx + 3] / 255
+  // Accumulate premultiplied luminous radiance
+  const r = data[idx] * prevA + col[0] * a
+  const g = data[idx + 1] * prevA + col[1] * a
+  const b = data[idx + 2] * prevA + col[2] * a
+  const outA = Math.min(1, prevA + a * (1 - prevA * 0.45))
+  const inv = outA > 0 ? 1 / outA : 0
+  data[idx] = Math.min(255, r * inv)
+  data[idx + 1] = Math.min(255, g * inv)
+  data[idx + 2] = Math.min(255, b * inv)
+  data[idx + 3] = Math.round(outA * 255)
 }
 
-function fbm(x, y, seed = 0x51ed) {
-  return (
-    valueNoise(x, y, seed) * 0.55 +
-    valueNoise(x * 2.04, y * 2.04, seed + 17) * 0.3 +
-    valueNoise(x * 4.12, y * 4.12, seed + 37) * 0.15
-  )
-}
-
-function mix(a, b, t) {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-}
-
-function plot(data, w, h, x, y, col, alpha) {
+// Standard alpha-over plot for light-paper ink mode
+function plotOver(data, w, h, x, y, col, alpha) {
   const ix = Math.floor(x + 0.5)
   const iy = Math.floor(y + 0.5)
   if (ix < 0 || iy < 0 || ix >= w || iy >= h || alpha <= 0.015) return
@@ -112,105 +100,49 @@ function plot(data, w, h, x, y, col, alpha) {
   data[idx + 3] = out * 255
 }
 
-function drawNeedleStar(data, w, h, cx, cy, arm, col, strength = 1) {
+function drawNeedleStar(data, w, h, cx, cy, arm, col, strength, lightMode) {
+  const fn = lightMode ? plotOver : plotAdd
   const ix = Math.round(cx)
   const iy = Math.round(cy)
-  plot(data, w, h, ix, iy, col, 0.92 * strength)
+  fn(data, w, h, ix, iy, col, 0.95 * strength)
+  fn(data, w, h, ix + 1, iy, col, 0.5 * strength)
+  fn(data, w, h, ix - 1, iy, col, 0.5 * strength)
+  fn(data, w, h, ix, iy + 1, col, 0.5 * strength)
+  fn(data, w, h, ix, iy - 1, col, 0.5 * strength)
   const angles = [Math.PI / 2, Math.PI / 6, (5 * Math.PI) / 6]
   for (const ang of angles) {
     const dx = Math.cos(ang)
     const dy = Math.sin(ang)
     for (let s = 1; s <= arm; s++) {
-      const a = Math.pow(1 - s / (arm + 1), 1.9) * 0.62 * strength
-      plot(data, w, h, ix + dx * s, iy + dy * s, col, a)
-      plot(data, w, h, ix - dx * s, iy - dy * s, col, a)
+      const a = Math.pow(1 - s / (arm + 1), 1.85) * 0.72 * strength
+      fn(data, w, h, ix + dx * s, iy + dy * s, col, a)
+      fn(data, w, h, ix - dx * s, iy - dy * s, col, a)
     }
   }
 }
 
-// Soft volumetric gas under-veil (intentionally airy so the 9,500 living fluid particles lead!)
-function renderNebulaVeil(target, size, cx, cy, radius, variant, palette, energyOut, zoneOut) {
-  const isQuiet = variant === 'quiet'
-  for (let y = 0; y < size; y++) {
-    const dy = (y + 0.5 - cy) / radius
-    for (let x = 0; x < size; x++) {
-      const dx = (x + 0.5 - cx) / radius
-      const u = dx * COS_T + dy * SIN_T
-      const v = (-dx * SIN_T + dy * COS_T) / ASPECT
-      const r = Math.hypot(u, v)
-      if (r > 2.0) continue
+// Whisper-soft continuous ambient glow (ZERO hard seams, ZERO flat bands!)
+function renderAmbientHalo(ctx, size, palette, isQuiet) {
+  ctx.clearRect(0, 0, size, size)
+  if (palette.light) return
+  const c = size / 2
+  const r = size * 0.44
+  // Soft central O-III blue-teal glow
+  const g1 = ctx.createRadialGradient(c, c, 0, c, c, r * 0.58)
+  g1.addColorStop(0, `rgba(${palette.cavityCore[0]},${palette.cavityCore[1]},${palette.cavityCore[2]},${isQuiet ? 0.14 : 0.22})`)
+  g1.addColorStop(0.6, `rgba(${palette.cavityTeal[0]},${palette.cavityTeal[1]},${palette.cavityTeal[2]},${isQuiet ? 0.08 : 0.13})`)
+  g1.addColorStop(1, 'rgba(0,0,0,0)')
+  ctx.fillStyle = g1
+  ctx.fillRect(0, 0, size, size)
 
-      const ang = Math.atan2(v, u)
-      const ca = Math.cos(ang)
-      const sa = Math.sin(ang)
-      const noise = pixelHash(x, y, isQuiet ? 0x9b21 : 0x3c6e)
-      const texel = y * size + x
-      const idx = texel * 4
-
-      const warp =
-        (fbm(ca * 2.2 + 3.1, sa * 2.2 + 6.7, 0x31a) - 0.5) * 0.13 +
-        (fbm(u * 4.5 + 1.2, v * 4.5 + 2.8, 0x71b) - 0.5) * 0.06
-      const rw = r * (isQuiet ? 0.94 : 1.0) + warp
-
-      const fil = fbm(ca * 8.2 + r * 3.1, sa * 8.2 + r * 3.1, 0x91c)
-      const knots = fbm(u * 14 + fil * 2.0, v * 14 + fil * 2.0, 0xb2d)
-      const rays = fbm(ca * 15 + 2.3, sa * 15 + 5.1, 0x45f)
-
-      if (rw < 0.72) {
-        const cloud = fbm(u * 4.2 + 5.1, v * 4.2 + 2.7, 0x22c)
-        const rim = smoothstep(0.15, 0.72, rw)
-        const prob = clamp01((isQuiet ? 0.1 : 0.17) + 0.28 * cloud * rim)
-        if (noise < prob) {
-          const col = mix(palette.cavityDeep, palette.cavityMist, clamp01(rim * 0.8 + cloud * 0.3))
-          target[idx] = col[0]
-          target[idx + 1] = col[1]
-          target[idx + 2] = col[2]
-          target[idx + 3] = Math.round((0.2 + 0.45 * prob) * 255)
-          energyOut[texel] = Math.round(prob * 185)
-          zoneOut[texel] = 1
-        }
-        continue
-      }
-
-      if (rw < 1.18) {
-        const bell = Math.exp(-Math.pow((rw - 0.94) / 0.17, 2))
-        const density = clamp01(bell * (0.44 + 0.68 * knots) * (isQuiet ? 0.68 : 0.88))
-        if (noise < density * 0.78) {
-          let col
-          let zone = 2
-          if (rw < 0.85) {
-            col = mix(palette.cavityMist, palette.shellWarm, clamp01((rw - 0.72) / 0.13))
-            zone = 1
-          } else if (rw < 1.05) {
-            col = mix(palette.shellWarm, palette.shellSilver, clamp01(density * 1.1))
-            zone = 2
-          } else {
-            col = mix(palette.shellWarm, palette.shockRose, clamp01((rw - 1.05) / 0.13))
-            zone = 3
-          }
-          target[idx] = col[0]
-          target[idx + 1] = col[1]
-          target[idx + 2] = col[2]
-          target[idx + 3] = Math.round(clamp01(0.28 + density * 0.56) * 255)
-          energyOut[texel] = Math.round(density * 225)
-          zoneOut[texel] = zone
-        }
-        continue
-      }
-
-      const distOut = rw - 1.16
-      const halo = clamp01(Math.exp(-distOut * (isQuiet ? 2.1 : 2.6)) * (0.35 + 0.65 * rays))
-      if (noise < halo * 0.45) {
-        const col = mix(palette.shockRose, palette.haloAsh, clamp01(distOut * 2.2))
-        target[idx] = col[0]
-        target[idx + 1] = col[1]
-        target[idx + 2] = col[2]
-        target[idx + 3] = Math.round(clamp01(0.16 + halo * 0.48) * 255)
-        energyOut[texel] = Math.round(halo * 125)
-        zoneOut[texel] = 3
-      }
-    }
-  }
+  // Soft warm ring aura
+  const g2 = ctx.createRadialGradient(c, c, r * 0.42, c, c, r)
+  g2.addColorStop(0, 'rgba(0,0,0,0)')
+  g2.addColorStop(0.38, `rgba(${palette.shellGold[0]},${palette.shellGold[1]},${palette.shellGold[2]},${isQuiet ? 0.06 : 0.11})`)
+  g2.addColorStop(0.68, `rgba(${palette.shockCoral[0]},${palette.shockCoral[1]},${palette.shockCoral[2]},${isQuiet ? 0.05 : 0.08})`)
+  g2.addColorStop(1, 'rgba(0,0,0,0)')
+  ctx.fillStyle = g2
+  ctx.fillRect(0, 0, size, size)
 }
 
 function sceneLayout(w, h, mode) {
@@ -222,17 +154,19 @@ function sceneLayout(w, h, mode) {
   }
   if (w < 640) {
     return {
-      orbFrom: { x: w * 0.18, y: h * 0.16, r: w * 0.54 },
-      orbTo: { x: w * 0.78, y: h * 0.16, r: w * 0.16 },
-      titleCenter: { x: w * 0.5, y: h * 0.74 },
+      orbFrom: { x: w * 0.5, y: h * 0.36, r: w * 0.28 },
+      orbTo: { x: w * 0.78, y: h * 0.16, r: w * 0.13 },
+      titleCenter: { x: w * 0.5, y: h * 0.76 },
       titleSize: w * 0.1,
     }
   }
+  // Balanced monumental framing: full 3D hollow barrel visible on left-center,
+  // generous quiet deep-space negative space on right for title & breathing room!
   return {
-    orbFrom: { x: w * 0.16, y: h * 0.18, r: Math.max(210, minSide * 0.43) },
-    orbTo: { x: w * 0.84, y: h * 0.18, r: Math.min(110, Math.max(66, minSide * 0.11)) },
-    titleCenter: { x: w * 0.76, y: h * 0.76 },
-    titleSize: Math.min(62, Math.max(34, Math.min(w * 0.044, h * 0.068))),
+    orbFrom: { x: w * 0.37, y: h * 0.46, r: Math.min(240, Math.max(155, minSide * 0.285)) },
+    orbTo: { x: w * 0.83, y: h * 0.19, r: Math.min(96, Math.max(60, minSide * 0.1)) },
+    titleCenter: { x: w * 0.77, y: h * 0.75 },
+    titleSize: Math.min(60, Math.max(34, Math.min(w * 0.042, h * 0.066))),
   }
 }
 
@@ -262,42 +196,32 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
 
   let spriteSize = 0
   let spriteRadius = 1
-  let energyFrom = new Uint8Array(0)
-  let energyTo = new Uint8Array(0)
-  let zoneMap = new Uint8Array(0)
   let lastCssOrb = ''
   let ox = 0
   let oy = 0
   let or = 1
   let phase = 0
 
-  let surfaceImage = null
-  let surfaceTexels = new Int32Array(0)
-  let surfaceBucketStart = new Int32Array(SURFACE_BUCKETS + 1)
-  let surfaceTick = 0
-  let surfacePaintedPhase = -1
+  // 16,500 TRUE 3D SCATTERED VOLUMETRIC NEBULA PARTICLES (x3, y3, z3 in unit barrel space)
+  let cloudCount = 0
+  let pX3 = new Float32Array(0)
+  let pY3 = new Float32Array(0)
+  let pZ3 = new Float32Array(0)
+  let pSpin = new Float32Array(0) // per-particle slow angular drift
+  let pDX = new Float32Array(0) // inertial displacement
+  let pDY = new Float32Array(0)
+  let pVX = new Float32Array(0)
+  let pVY = new Float32Array(0)
+  let pBright = new Float32Array(0)
+  let pPhase = new Float32Array(0)
+  let pZone = new Uint8Array(0) // 0=cobalt core, 1=teal cavity, 2=gold knots, 3=ivory core shell, 4=coral shock, 5=indigo rays
 
-  // Living momentum nebula plasma particles (persistent displacement & velocity!)
-  let gasCount = 0
-  let gasTheta = new Float32Array(0)
-  let gasRad = new Float32Array(0)
-  let gasSpeed = new Float32Array(0)
-  let gasDX = new Float32Array(0) // elastic perturbation offset X
-  let gasDY = new Float32Array(0) // elastic perturbation offset Y
-  let gasVX = new Float32Array(0) // inertial velocity X
-  let gasVY = new Float32Array(0) // inertial velocity Y
-  let gasPhase = new Float32Array(0)
-  let gasDepth = new Float32Array(0) // 3D depth parallax factor
-  let gasZone = new Uint8Array(0) // 0=cavity, 1=silver shell, 2=warm knot, 3=rose rim
-
-  // 3D depth-layered starfield
   let starCount = 0
   let starX = new Float32Array(0)
   let starY = new Float32Array(0)
   let starZ = new Float32Array(0)
   let starPhase = new Float32Array(0)
 
-  // Bayer-stippled title particles sharing the same momentum & radiation field
   let titleCount = 0
   let titleHomeX = new Float32Array(0)
   let titleHomeY = new Float32Array(0)
@@ -308,7 +232,6 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
   let titleSeed = new Float32Array(0)
   let titleVersion = 0
 
-  // White Dwarf / Click radiation pressure pulses
   const pulseX = new Float32Array(PULSE_SLOTS)
   const pulseY = new Float32Array(PULSE_SLOTS)
   const pulseBirth = new Float64Array(PULSE_SLOTS).fill(-1e9)
@@ -318,7 +241,6 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
   const actPAmp = new Float32Array(PULSE_SLOTS)
   let pulseNext = 0
 
-  // Unified Camera & Pointer Momentum State
   let scroll = 0
   let scrollTarget = 0
   let scrollVel = 0
@@ -348,11 +270,8 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
   const updateOrb = () => {
     const e = currentMode === 'home' ? smoothstep(0, 1.05, scroll) : 0
     const { orbFrom: f, orbTo: t } = layout
-    // Unified 3D camera shift applied to the nebula itself!
-    const parX = camX * 16 * scale
-    const parY = camY * 14 * scale
-    ox = (f.x + (t.x - f.x) * e) * scale + parX
-    oy = (f.y + (t.y - f.y) * e - Math.sin(Math.PI * e) * cssH * 0.05) * scale + parY
+    ox = (f.x + (t.x - f.x) * e) * scale + camX * 14 * scale
+    oy = (f.y + (t.y - f.y) * e - Math.sin(Math.PI * e) * cssH * 0.05) * scale + camY * 12 * scale
     or = (f.r + (t.r - f.r) * e) * scale
     phase = currentMode === 'home' ? e : clamp01(scroll)
 
@@ -376,13 +295,13 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const idx = (y * w + x) * 4
-        const g = (pixelHash(x, y, 0x77) - 0.5) * (palette.light ? 4.5 : 3.2)
+        const g = (pixelHash(x, y, 0x77) - 0.5) * (palette.light ? 4.5 : 3.0)
         base[idx] = bg[0] + g
         base[idx + 1] = bg[1] + g
         base[idx + 2] = bg[2] + g
         base[idx + 3] = 255
-        if (pixelHash(x, y, 0x5a) < 0.00075) {
-          const s = 0.18 + pixelHash(x, y, 0x5b) * 0.48
+        if (pixelHash(x, y, 0x5a) < 0.0008) {
+          const s = 0.2 + pixelHash(x, y, 0x5b) * 0.52
           base[idx] += (star[0] - base[idx]) * s
           base[idx + 1] += (star[1] - base[idx + 1]) * s
           base[idx + 2] += (star[2] - base[idx + 2]) * s
@@ -393,123 +312,126 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
 
   const buildSprites = () => {
     spriteRadius = layout.orbFrom.r * scale
-    const pad = Math.min(spriteRadius * 1.0, 200 * scale)
-    spriteSize = Math.ceil(2 * (spriteRadius + pad)) + 2
-    const c = spriteSize / 2
-    energyFrom = new Uint8Array(spriteSize * spriteSize)
-    energyTo = new Uint8Array(spriteSize * spriteSize)
-    zoneMap = new Uint8Array(spriteSize * spriteSize)
+    spriteSize = Math.ceil(spriteRadius * 4.4)
+    layers.orbFrom.width = layers.orbFrom.height = spriteSize
+    layers.orbTo.width = layers.orbTo.height = spriteSize
+    layers.orbSurface.width = layers.orbSurface.height = 1
+    surfaceCtx.clearRect(0, 0, 1, 1)
 
-    for (const [target, variant, context, energy] of [
-      [layers.orbFrom, 'vivid', fromCtx, energyFrom],
-      [layers.orbTo, 'quiet', toCtx, energyTo],
-    ]) {
-      const pixels = new Uint8ClampedArray(spriteSize * spriteSize * 4)
-      renderNebulaVeil(pixels, spriteSize, c, c, spriteRadius, variant, palette, energy, zoneMap)
-      target.width = spriteSize
-      target.height = spriteSize
-      context.putImageData(new ImageData(pixels, spriteSize, spriteSize), 0, 0)
-    }
+    renderAmbientHalo(fromCtx, spriteSize, palette, false)
+    renderAmbientHalo(toCtx, spriteSize, palette, true)
 
     layers.orb.style.width = `${spriteSize / scale}px`
     layers.orb.style.height = `${spriteSize / scale}px`
-
-    layers.orbSurface.width = spriteSize
-    layers.orbSurface.height = spriteSize
-    surfaceImage = new ImageData(spriteSize, spriteSize)
-    const bucketOf = (t) => (hash(t ^ 0x85ebca6b) * SURFACE_BUCKETS) | 0
-    const counts = new Int32Array(SURFACE_BUCKETS + 1)
-    const total = spriteSize * spriteSize
-    for (let t = 0; t < total; t++) if (energyFrom[t] > 14 || energyTo[t] > 14) counts[bucketOf(t) + 1]++
-    for (let k = 0; k < SURFACE_BUCKETS; k++) counts[k + 1] += counts[k]
-    surfaceBucketStart = counts.slice()
-    surfaceTexels = new Int32Array(counts[SURFACE_BUCKETS])
-    for (let t = 0; t < total; t++) if (energyFrom[t] > 14 || energyTo[t] > 14) surfaceTexels[counts[bucketOf(t)]++] = t
-    surfacePaintedPhase = -1
   }
 
-  const paintBucket = (data, bucket, tick) => {
-    const gen = Math.floor((tick + SURFACE_BUCKETS - bucket) / SURFACE_BUCKETS)
-    const salt = Math.imul(gen, 0xc2b2ae35)
-    const end = surfaceBucketStart[bucket + 1]
-    for (let k = surfaceBucketStart[bucket]; k < end; k++) {
-      const texel = surfaceTexels[k]
-      const e = (energyFrom[texel] + (energyTo[texel] - energyFrom[texel]) * phase) / 255
-      const prob = 0.03 + 0.48 * Math.pow(e, 1.1)
-      const roll = hash(Math.imul(texel, 0x9e3779b1) ^ salt)
-      const idx = texel * 4
-      if (roll >= prob) {
-        data[idx + 3] = 0
-        continue
-      }
-      const z = zoneMap[texel]
-      const col = z === 1 ? palette.cavityMist : z === 3 ? palette.shockRose : palette.shellSilver
-      data[idx] = col[0]
-      data[idx + 1] = col[1]
-      data[idx + 2] = col[2]
-      data[idx + 3] = Math.round((0.26 + 0.56 * e) * 255)
+  // Generate 16,500 scattered 3D volumetric particles on a tilted hollow M57 barrel-torus!
+  const buildCloud = () => {
+    const area = Math.min(1.2, Math.max(0.5, (w * h) / 1_250_000))
+    cloudCount = Math.round((currentMode === 'home' ? 16500 : 3800) * area)
+    pX3 = new Float32Array(cloudCount)
+    pY3 = new Float32Array(cloudCount)
+    pZ3 = new Float32Array(cloudCount)
+    pSpin = new Float32Array(cloudCount)
+    pDX = new Float32Array(cloudCount)
+    pDY = new Float32Array(cloudCount)
+    pVX = new Float32Array(cloudCount)
+    pVY = new Float32Array(cloudCount)
+    pBright = new Float32Array(cloudCount)
+    pPhase = new Float32Array(cloudCount)
+    pZone = new Uint8Array(cloudCount)
+
+    // Pre-generate 44 3D filament knot attractors around the torus so particles naturally
+    // weave into organic cometary globules & wispy tendrils (just like JWST M57!)
+    const knotCount = 44
+    const knotAng = new Float32Array(knotCount)
+    const knotZ = new Float32Array(knotCount)
+    const knotR = new Float32Array(knotCount)
+    for (let k = 0; k < knotCount; k++) {
+      knotAng[k] = (k / knotCount) * TAU + (hash(k * 9 + 1) - 0.5) * 0.14
+      knotZ[k] = (hash(k * 9 + 2) - 0.5) * 0.88
+      knotR[k] = 0.88 + (hash(k * 9 + 3) - 0.5) * 0.16
     }
-  }
 
-  const updateSurface = (time, animate) => {
-    if (!surfaceImage) return
-    const data = surfaceImage.data
-    const tick = Math.floor(time / SURFACE_TICK_MS)
-    if (surfacePaintedPhase < 0 || Math.abs(phase - surfacePaintedPhase) > SURFACE_PHASE_STEP) {
-      if (animate) surfaceTick = tick
-      for (let k = 0; k < SURFACE_BUCKETS; k++) paintBucket(data, k, surfaceTick)
-      surfacePaintedPhase = phase
-    } else {
-      if (!animate || tick <= surfaceTick) return
-      for (let t = Math.max(surfaceTick + 1, tick - 4); t <= tick; t++) paintBucket(data, t % SURFACE_BUCKETS, t)
-      surfaceTick = tick
-    }
-    surfaceCtx.putImageData(surfaceImage, 0, 0)
-  }
+    for (let i = 0; i < cloudCount; i++) {
+      const pick = hash(i * 11 + 1)
+      const u1 = hash(i * 11 + 2)
+      const u2 = hash(i * 11 + 3)
+      const u3 = hash(i * 11 + 4)
+      const u4 = hash(i * 11 + 5)
 
-  const buildParticles = () => {
-    const area = Math.min(1.2, Math.max(0.5, (w * h) / 1_300_000))
-    gasCount = Math.round((currentMode === 'home' ? 9200 : 2800) * area)
-    gasTheta = new Float32Array(gasCount)
-    gasRad = new Float32Array(gasCount)
-    gasSpeed = new Float32Array(gasCount)
-    gasDX = new Float32Array(gasCount)
-    gasDY = new Float32Array(gasCount)
-    gasVX = new Float32Array(gasCount)
-    gasVY = new Float32Array(gasCount)
-    gasPhase = new Float32Array(gasCount)
-    gasDepth = new Float32Array(gasCount)
-    gasZone = new Uint8Array(gasCount)
+      let x3 = 0
+      let y3 = 0
+      let z3 = 0
+      let zone = 2
+      let bright = 0.5
+      let spin = 0.000045
 
-    for (let i = 0; i < gasCount; i++) {
-      const a = hash(i * 7 + 1) * TAU
-      const band = hash(i * 7 + 2)
-      let rad
-      let zone
-      if (band < 0.2) {
-        // Inner cavity O-III mist slowly drifting
-        rad = 0.14 + Math.sqrt(hash(i * 7 + 3)) * 0.56
-        zone = 0
-      } else if (band < 0.72) {
-        // Dense main silver/warm filamental ring (Gaussian around 0.94)
-        const g1 = (hash(i * 7 + 3) + hash(i * 7 + 4) - 1) * 0.16
-        rad = 0.94 + g1
-        zone = hash(i * 7 + 5) > 0.35 ? 1 : 2
+      if (pick < 0.2) {
+        // --- 3D Luminous Hollow Interior Cavity (Cobalt core -> Emerald-teal wisps) ---
+        const ang = u1 * TAU
+        const rad = Math.pow(u2, 0.72) * 0.78
+        const lobe = 1 + 0.08 * Math.sin(ang * 3 + 0.7)
+        x3 = Math.cos(ang) * rad * lobe
+        y3 = Math.sin(ang) * rad * 0.82 * lobe
+        // Full 3D interior volume depth!
+        z3 = (u3 + u4 - 1) * 0.72
+        zone = rad < 0.44 ? 0 : 1
+        bright = 0.24 + 0.36 * (rad / 0.78)
+        spin = -0.000035 * (0.6 + u4 * 0.8)
+      } else if (pick < 0.78) {
+        // --- 3D Sculpted Hollow Barrel-Torus Filamental Shell (with clumpy JWST knots!) ---
+        const k = (hash(i * 11 + 6) * knotCount) | 0
+        // Cluster softly around organic 3D knots + continuous barrel wrap
+        const gaussA = (u1 + u2 - 1) * 0.22
+        const ang = knotAng[k] + gaussA
+        // Toroidal cross-section angle (gives genuine 3D tube thickness!)
+        const phi = u3 * TAU
+        const tubeR = (0.08 + Math.pow(u4, 1.4) * 0.22)
+        const organic = 1 + 0.075 * Math.sin(ang * 2 - 0.4) + 0.045 * Math.cos(ang * 5 + 1.2)
+        const rad = (knotR[k] + Math.cos(phi) * tubeR) * organic
+
+        x3 = Math.cos(ang) * rad
+        y3 = Math.sin(ang) * rad * 0.8
+        // Barrel stretches deeply along Z so 3D mouse rotation reveals the hollow tunnel!
+        z3 = knotZ[k] * 0.55 + Math.sin(phi) * 0.48
+
+        if (rad < 0.82) {
+          zone = 1 // inner teal-gold collision edge
+          bright = 0.42 + u4 * 0.35
+        } else if (rad < 1.03) {
+          zone = u4 > 0.45 ? 3 : 2 // incandescent ivory + warm gold shell knots
+          bright = 0.52 + (1 - Math.abs(rad - 0.93) / 0.12) * 0.45
+        } else {
+          zone = 4 // outer fiery H-alpha coral shock rim
+          bright = 0.38 + u4 * 0.42
+        }
+        spin = 0.000045 * (0.7 + u2 * 0.6)
       } else {
-        // Outer rose shock rim & expanding radial filaments
-        rad = 1.06 + Math.pow(hash(i * 7 + 3), 1.6) * 0.85
-        zone = 3
+        // --- 3D Radial Outer Halo Spikes & Scattered Stardust Filaments ---
+        // Cluster into ~26 radial rays shooting outward in 3D
+        const rayIdx = Math.floor(u1 * 26)
+        const ang = (rayIdx / 26) * TAU + (u2 - 0.5) * 0.14
+        const rad = 1.06 + Math.pow(u3, 1.45) * 0.92
+        const organic = 1 + 0.07 * Math.sin(ang * 2 - 0.4)
+        x3 = Math.cos(ang) * rad * organic
+        y3 = Math.sin(ang) * rad * 0.8 * organic
+        z3 = (u4 - 0.5) * 1.15 * (rad - 0.85)
+        zone = rad < 1.32 && u2 > 0.4 ? 4 : 5
+        bright = (1 - (rad - 1.06) / 0.95) * 0.48
+        spin = 0.000025 * (0.6 + u4 * 0.8)
       }
-      gasTheta[i] = a
-      gasRad[i] = rad
-      // Differential fluid shear: inner rotates slightly faster than outer
-      gasSpeed[i] = (0.00009 / Math.max(0.45, rad)) * (0.7 + 0.6 * hash(i * 7 + 6)) * (zone === 0 ? -0.6 : 1)
-      gasPhase[i] = hash(i * 11) * TAU
-      gasDepth[i] = 0.65 + hash(i * 13) * 0.75
-      gasZone[i] = zone
+
+      pX3[i] = x3
+      pY3[i] = y3
+      pZ3[i] = z3
+      pSpin[i] = spin
+      pBright[i] = bright
+      pPhase[i] = hash(i * 17) * TAU
+      pZone[i] = zone
     }
 
-    starCount = Math.round(360 * area)
+    starCount = Math.round(380 * area)
     starX = new Float32Array(starCount)
     starY = new Float32Array(starCount)
     starZ = new Float32Array(starCount)
@@ -596,7 +518,7 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
       titleHomeY[i] = hy[s]
       titleSeed[i] = hash(i * 13 + 7)
       const ang = hash(i * 13 + 9) * TAU
-      const d = (18 + hash(i * 13 + 10) * 65) * scale * ent
+      const d = (18 + hash(i * 13 + 10) * 60) * scale * ent
       titleX[i] = titleHomeX[i] + Math.cos(ang) * d
       titleY[i] = titleHomeY[i] + Math.sin(ang) * d
     }
@@ -622,7 +544,7 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
     buildBase()
     baseCtx.putImageData(new ImageData(base, w, h), 0, 0)
     buildSprites()
-    buildParticles()
+    buildCloud()
     titleCount = 0
     if (currentMode === 'home') void buildTitle()
     draw(performance.now(), 0)
@@ -632,16 +554,15 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
     if (!image) return
     const data = image.data
     const step = dt > 0 ? dt / 16.67 : 0
+    const plotFn = palette.light ? plotOver : plotAdd
 
-    // Inertial scroll & camera parallax
     const prevScroll = scroll
     scroll += (scrollTarget - scroll) * (dt > 0 ? Math.min(1, dt * 0.0085) : 1)
     scrollVel = dt > 0 ? scrollVel * 0.85 + ((scroll - prevScroll) / Math.max(1, dt)) * 120 : 0
     excited += (excitedTarget - excited) * (dt > 0 ? Math.min(1, dt * 0.0045) : 1)
-    camX += (camTargetX - camX) * (dt > 0 ? Math.min(1, dt * 0.0035) : 1)
-    camY += (camTargetY - camY) * (dt > 0 ? Math.min(1, dt * 0.0035) : 1)
+    camX += (camTargetX - camX) * (dt > 0 ? Math.min(1, dt * 0.004) : 1)
+    camY += (camTargetY - camY) * (dt > 0 ? Math.min(1, dt * 0.004) : 1)
 
-    // Smooth pointer velocity (stellar wind momentum)
     if (pointerX > -1e4 && prevPtrX > -1e4 && dt > 0) {
       ptrVX = ptrVX * 0.65 + ((pointerX - prevPtrX) / Math.max(0.5, step)) * 0.35
       ptrVY = ptrVY * 0.65 + ((pointerY - prevPtrY) / Math.max(0.5, step)) * 0.35
@@ -654,92 +575,115 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
 
     updateOrb()
 
-    const dim = currentMode === 'home' ? 1 - 0.68 * smoothstep(0.7, 1.4, scroll) : 0.72
+    const dim = currentMode === 'home' ? 1 - 0.66 * smoothstep(0.7, 1.4, scroll) : 0.78
     const dissolve = smoothstep(0.05, 0.75, scroll)
     const windReach = WIND_RADIUS * scale
     const windReachSq = windReach * windReach
     const ptrActive = dt > 0 && pointerX > -1e4
     const ptrSpeed = Math.hypot(ptrVX, ptrVY)
-    const boost = 1 + excited * 2.5
+    const boost = 1 + excited * 2.4
 
-    // Collect active radiation pressure waves
     let activePulses = 0
     for (let r = 0; r < PULSE_SLOTS; r++) {
       const age = time - pulseBirth[r]
       if (age < 0 || age > PULSE_LIFE) continue
       actPX[activePulses] = pulseX[r]
       actPY[activePulses] = pulseY[r]
-      actPR[activePulses] = (6 + age * 0.22) * scale
-      actPAmp[activePulses] = Math.exp(-age / 950)
+      actPR[activePulses] = (6 + age * 0.24) * scale
+      actPAmp[activePulses] = Math.exp(-age / 920)
       activePulses++
     }
 
-    // Living GPU volumetric under-layer: gentle breathing + slow continuous rotation!
-    const breathe = 1 + Math.sin(time * 0.00085) * 0.014 + excited * 0.025
-    const slowRot = time * 0.000018
+    // Soft ambient radial aura synced to nebula center
+    const breathe = 1 + Math.sin(time * 0.0009) * 0.02 + excited * 0.04
     const ratio = (or / spriteRadius) * breathe
     const half = (spriteSize * ratio) / 2
-    const orbAlpha = 0.34 + 0.66 * dim
-    layers.orb.style.transform = `translate(${(ox - half) / scale}px, ${(oy - half) / scale}px) scale(${ratio.toFixed(4)}) rotate(${slowRot.toFixed(4)}rad)`
-    layers.orb.style.opacity = orbAlpha.toFixed(3)
+    layers.orb.style.transform = `translate(${(ox - half) / scale}px, ${(oy - half) / scale}px) scale(${ratio.toFixed(4)})`
+    layers.orb.style.opacity = (0.4 + 0.6 * dim).toFixed(3)
     layers.orbFrom.style.opacity = (1 - smoothstep(0.35, 1, phase)).toFixed(3)
     layers.orbTo.style.opacity = smoothstep(0, 0.75, phase).toFixed(3)
 
-    updateSurface(time, dt > 0)
     data.fill(0)
 
-    // 3D depth-parallax starfield + needle diffraction stars (moves smoothly with camera + scroll flight!)
+    // 3D Parallax Starfield
     for (let i = 0; i < starCount; i++) {
       const z = starZ[i]
-      let sx = (starX[i] + camX * 26 * scale * z + w) % w
-      let sy = (starY[i] + camY * 22 * scale * z - scroll * 95 * scale * z + h * 4) % h
-      const pulse = 0.45 + 0.55 * Math.sin(time * 0.0012 + starPhase[i] * 7)
-      plot(data, w, h, sx, sy, palette.star, pulse * pulse * (0.35 + 0.45 * z))
+      const sx = (starX[i] + camX * 26 * scale * z + w) % w
+      const sy = (starY[i] + camY * 22 * scale * z - scroll * 95 * scale * z + h * 4) % h
+      const pulse = 0.48 + 0.52 * Math.sin(time * 0.0012 + starPhase[i] * 7)
+      plotFn(data, w, h, sx, sy, palette.star, pulse * pulse * (0.38 + 0.48 * z))
     }
 
+    // Crisp JWST 6-Point Diffraction Stars
     if (currentMode === 'home') {
-      const sPulse = 0.82 + 0.18 * Math.sin(time * 0.0022)
-      drawNeedleStar(data, w, h, w * 0.86 + camX * 14 * scale, h * 0.22 + camY * 12 * scale - scroll * 40 * scale, Math.round(28 * scale), palette.star, sPulse * dim)
-      drawNeedleStar(data, w, h, w * 0.81 + camX * 10 * scale, h * 0.88 + camY * 10 * scale - scroll * 28 * scale, Math.round(14 * scale), palette.star, sPulse * 0.85 * dim)
+      const sp = 0.82 + 0.18 * Math.sin(time * 0.0022)
+      drawNeedleStar(data, w, h, w * 0.85 + camX * 16 * scale, h * 0.21 + camY * 14 * scale - scroll * 40 * scale, Math.round(28 * scale), palette.star, sp * dim, palette.light)
+      drawNeedleStar(data, w, h, w * 0.8 + camX * 11 * scale, h * 0.88 + camY * 10 * scale - scroll * 28 * scale, Math.round(14 * scale), palette.star, sp * 0.82 * dim, palette.light)
+      drawNeedleStar(data, w, h, w * 0.11 + camX * 9 * scale, h * 0.16 + camY * 9 * scale - scroll * 24 * scale, Math.round(13 * scale), palette.star, sp * 0.76 * dim, palette.light)
     }
 
-    // Living central White Dwarf heartbeat
-    const wd = 0.7 + 0.3 * Math.sin(time * 0.0026)
-    plot(data, w, h, ox, oy, palette.shellSilver, wd * dim)
-    plot(data, w, h, ox + 1, oy, palette.cavityMist, wd * 0.5 * dim)
-    plot(data, w, h, ox - 1, oy, palette.cavityMist, wd * 0.5 * dim)
-    plot(data, w, h, ox, oy + 1, palette.cavityMist, wd * 0.5 * dim)
-    plot(data, w, h, ox, oy - 1, palette.cavityMist, wd * 0.5 * dim)
+    // Central White Dwarf luminous core
+    const wd = 0.78 + 0.22 * Math.sin(time * 0.0028)
+    plotFn(data, w, h, ox, oy, palette.shellIvory, wd * dim)
+    plotFn(data, w, h, ox + 1, oy, palette.cavityTeal, wd * 0.65 * dim)
+    plotFn(data, w, h, ox - 1, oy, palette.cavityTeal, wd * 0.65 * dim)
+    plotFn(data, w, h, ox, oy + 1, palette.cavityTeal, wd * 0.65 * dim)
+    plotFn(data, w, h, ox, oy - 1, palette.cavityTeal, wd * 0.65 * dim)
 
-    // 9,200 Momentum-Coupled Fluid Nebula Gas Particles
-    const gasDrag = Math.pow(0.935, step || 1)
-    const restoreK = 0.016 * step
+    // TRUE 3D CAMERA ROTATION MATRIX FOR THE HOLLOW NEBULA BARREL!
+    // Moving your mouse orbits the camera around the 3D barrel so foreground & rear walls separate in depth!
+    const yaw = 0.26 + camX * 0.42 + Math.sin(time * 0.00028) * 0.12 + phase * 0.35
+    const pitch = -0.22 + camY * 0.36 + Math.cos(time * 0.00023) * 0.09
+    const roll = -0.28 + time * 0.000018 * boost
+    const cy = Math.cos(yaw)
+    const sy = Math.sin(yaw)
+    const cp = Math.cos(pitch)
+    const sp = Math.sin(pitch)
+    const cr = Math.cos(roll)
+    const sr = Math.sin(roll)
+    const fov = 3.6 // 3D perspective camera distance
+
+    const drag = Math.pow(0.935, step || 1)
+    const restoreK = 0.017 * step
     const pulseBand = 28 * scale
-    const swirlTime = time * 0.00055
+    const radScale = or * breathe
 
-    for (let i = 0; i < gasCount; i++) {
-      if (dt > 0) gasTheta[i] += gasSpeed[i] * dt * boost
-      const ang = gasTheta[i]
-      // Organic continuous curl-wave breathing in the ring shell
-      const curl = Math.sin(ang * 3 + swirlTime) * 0.032 + Math.cos(ang * 5 - swirlTime * 1.3 + gasPhase[i]) * 0.02
-      const r = (gasRad[i] + curl) * or * breathe
-      const eu = Math.cos(ang + slowRot) * r
-      const ev = Math.sin(ang + slowRot) * r * ASPECT
+    for (let i = 0; i < cloudCount; i++) {
+      // Gentle differential drift in the 3D barrel's X-Y plane
+      let x0 = pX3[i]
+      let y0 = pY3[i]
+      let z0 = pZ3[i]
+      if (dt > 0) {
+        const dAng = pSpin[i] * dt * boost
+        const cd = Math.cos(dAng)
+        const sd = Math.sin(dAng)
+        const nx = x0 * cd - y0 * sd
+        const ny = x0 * sd + y0 * cd
+        pX3[i] = x0 = nx
+        pY3[i] = y0 = ny
+      }
 
-      // Equilibrium target coordinate in unified 3D camera space
-      const zShift = (gasDepth[i] - 1) * 14 * scale
-      const homeX = ox + eu * COS_T - ev * SIN_T + camX * zShift
-      const homeY = oy + eu * SIN_T + ev * COS_T + camY * zShift - scrollVel * 18 * scale * gasDepth[i]
+      // 3D Roll -> Yaw -> Pitch rotation
+      const xr = x0 * cr - y0 * sr
+      const yr = x0 * sr + y0 * cr
+      const x1 = xr * cy + z0 * sy
+      const z1 = -xr * sy + z0 * cy
+      const y2 = yr * cp - z1 * sp
+      const z2 = yr * sp + z1 * cp
 
-      let dx = gasDX[i]
-      let dy = gasDY[i]
-      let vx = gasVX[i]
-      let vy = gasVY[i]
+      // 3D Perspective Projection!
+      const persp = fov / (fov + z2)
+      const homeX = ox + x1 * radScale * persp
+      const homeY = oy + y2 * radScale * persp - scrollVel * 14 * scale * persp
+
+      let dx = pDX[i]
+      let dy = pDY[i]
+      let vx = pVX[i]
+      let vy = pVY[i]
       let px = homeX + dx
       let py = homeY + dy
 
       if (dt > 0) {
-        // Real momentum transfer from pointer wind + vortex curl!
         if (ptrActive) {
           const rx = px - pointerX
           const ry = py - pointerY
@@ -747,14 +691,11 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
           if (d2 < windReachSq && d2 > 0.1) {
             const d = Math.sqrt(d2)
             const wgt = 1 - d / windReach
-            const wgt2 = wgt * wgt
-            // Combine pointer drift velocity + radial repulsion + subtle tangential vortex swirl
-            vx += (ptrVX * 0.14 * wgt2 + (rx / d) * wgt2 * 0.55 - (ry / d) * wgt2 * Math.min(2.2, ptrSpeed * 0.08)) * step
-            vy += (ptrVY * 0.14 * wgt2 + (ry / d) * wgt2 * 0.55 + (rx / d) * wgt2 * Math.min(2.2, ptrSpeed * 0.08)) * step
+            const w2 = wgt * wgt
+            vx += (ptrVX * 0.15 * w2 + (rx / d) * w2 * 0.52 - (ry / d) * w2 * Math.min(2.4, ptrSpeed * 0.085)) * step
+            vy += (ptrVY * 0.15 * w2 + (ry / d) * w2 * 0.52 + (rx / d) * w2 * Math.min(2.4, ptrSpeed * 0.085)) * step
           }
         }
-
-        // Physical radiation shockwave acceleration on click!
         for (let p = 0; p < activePulses; p++) {
           const rx = px - actPX[p]
           const ry = py - actPY[p]
@@ -762,43 +703,49 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
           const delta = d - actPR[p]
           if (delta > -pulseBand && delta < pulseBand) {
             const env = (1 - Math.abs(delta) / pulseBand) * actPAmp[p]
-            vx += (rx / d) * env * 1.45 * step
-            vy += (ry / d) * env * 1.45 * step
+            vx += (rx / d) * env * 1.55 * step
+            vy += (ry / d) * env * 1.55 * step
           }
         }
-
-        // Elastic restoring force back toward the nebula's equilibrium shell + cosmic drag
-        vx = (vx - dx * restoreK) * gasDrag
-        vy = (vy - dy * restoreK) * gasDrag
+        vx = (vx - dx * restoreK) * drag
+        vy = (vy - dy * restoreK) * drag
         dx += vx * step
         dy += vy * step
-        gasDX[i] = dx
-        gasDY[i] = dy
-        gasVX[i] = vx
-        gasVY[i] = vy
+        pDX[i] = dx
+        pDY[i] = dy
+        pVX[i] = vx
+        pVY[i] = vy
         px = homeX + dx
         py = homeY + dy
       }
 
       if (px < -2 || py < -2 || px > w + 2 || py > h + 2) continue
 
-      const z = gasZone[i]
-      const excitedEnergy = clamp01(Math.hypot(vx, vy) * 0.25)
+      // Depth-cued luminosity: front rim crisper & brighter, rear wall softer atmospheric depth!
+      const depthShade = clamp01(0.58 + (0.65 - z2) * 0.34)
+      const twinkle = 0.72 + 0.28 * Math.sin(time * 0.0022 + pPhase[i])
+      const kinetic = clamp01(Math.hypot(vx, vy) * 0.22)
+      const z = pZone[i]
       const col =
-        excitedEnergy > 0.45
-          ? palette.shellSilver
+        kinetic > 0.48
+          ? palette.shellIvory
           : z === 0
-            ? palette.cavityMist
+            ? palette.cavityCore
             : z === 1
-              ? palette.shellSilver
+              ? palette.cavityTeal
               : z === 2
-                ? palette.shellWarm
-                : palette.shockRose
-      const tw = 0.58 + 0.42 * Math.sin(time * 0.002 + gasPhase[i])
-      plot(data, w, h, px, py, col, tw * (0.46 + excitedEnergy * 0.45 + excited * 0.28) * dim)
+                ? palette.shellGold
+                : z === 3
+                  ? palette.shellIvory
+                  : z === 4
+                    ? palette.shockCoral
+                    : palette.haloIndigo
+
+      const alpha = pBright[i] * depthShade * twinkle * (0.72 + kinetic * 0.4 + excited * 0.25) * dim
+      plotFn(data, w, h, px, py, col, alpha)
     }
 
-    // Title particles sharing the EXACT same unified wind, parallax & shockwave physics!
+    // Unified Title particles
     const titleStiff = 0.036 * step
     const titleDamp = Math.pow(0.86, step || 1)
     for (let i = 0; i < titleCount; i++) {
@@ -810,7 +757,7 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
       let y = titleY[i]
       let vx = titleVX[i]
       let vy = titleVY[i]
-      let boostAlpha = 0
+      let flash = 0
 
       if (dt > 0) {
         if (ptrActive) {
@@ -822,7 +769,7 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
             const wgt = 1 - d / (windReach * 0.85)
             vx += (ptrVX * 0.12 + (rx / d) * 0.85) * wgt * wgt * step
             vy += (ptrVY * 0.12 + (ry / d) * 0.85) * wgt * wgt * step
-            boostAlpha = wgt * 0.35
+            flash = wgt * 0.35
           }
         }
         for (let p = 0; p < activePulses; p++) {
@@ -834,7 +781,7 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
             const env = (1 - Math.abs(delta) / pulseBand) * actPAmp[p]
             vx += (rx / d) * env * 1.9 * step
             vy += (ry / d) * env * 1.9 * step
-            boostAlpha = Math.max(boostAlpha, env * 0.6)
+            flash = Math.max(flash, env * 0.6)
           }
         }
         vx = (vx + (tx - x) * titleStiff) * titleDamp
@@ -850,8 +797,8 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
         y = titleY[i] = ty
       }
 
-      const col = boostAlpha > 0.25 ? palette.cavityMist : palette.ink
-      plot(data, w, h, x, y, col, clamp01(0.9 + boostAlpha) * (1 - 0.92 * q) * dim)
+      const col = flash > 0.25 ? palette.cavityTeal : palette.ink
+      plotFn(data, w, h, x, y, col, clamp01(0.92 + flash) * (1 - 0.92 * q) * dim)
     }
 
     ctx.putImageData(image, 0, 0)

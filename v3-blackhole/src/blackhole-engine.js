@@ -95,6 +95,24 @@ function mix(a, b, t) {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
+function plotAdd(data, w, h, x, y, col, alpha) {
+  const ix = Math.floor(x + 0.5)
+  const iy = Math.floor(y + 0.5)
+  if (ix < 0 || iy < 0 || ix >= w || iy >= h || alpha <= 0.01) return
+  const idx = (iy * w + ix) * 4
+  const a = alpha > 1 ? 1 : alpha
+  const prevA = data[idx + 3] / 255
+  const r = data[idx] * prevA + col[0] * a
+  const g = data[idx + 1] * prevA + col[1] * a
+  const b = data[idx + 2] * prevA + col[2] * a
+  const outA = Math.min(1, prevA + a * (1 - prevA * 0.45))
+  const inv = outA > 0 ? 1 / outA : 0
+  data[idx] = Math.min(255, r * inv)
+  data[idx + 1] = Math.min(255, g * inv)
+  data[idx + 2] = Math.min(255, b * inv)
+  data[idx + 3] = Math.round(outA * 255)
+}
+
 function plot(data, w, h, x, y, col, alpha) {
   const ix = Math.floor(x + 0.5)
   const iy = Math.floor(y + 0.5)
@@ -190,10 +208,10 @@ function sceneLayout(w, h, mode) {
     }
   }
   return {
-    orbFrom: { x: w * 0.23, y: h * 0.27, r: Math.max(115, minSide * 0.215) },
+    orbFrom: { x: w * 0.36, y: h * 0.45, r: Math.min(126, Math.max(82, minSide * 0.155)) },
     orbTo: { x: w * 0.82, y: h * 0.19, r: Math.min(54, Math.max(36, minSide * 0.056)) },
-    titleCenter: { x: w * 0.75, y: h * 0.77 },
-    titleSize: Math.min(62, Math.max(34, Math.min(w * 0.044, h * 0.068))),
+    titleCenter: { x: w * 0.77, y: h * 0.77 },
+    titleSize: Math.min(60, Math.max(34, Math.min(w * 0.042, h * 0.066))),
   }
 }
 
@@ -730,9 +748,10 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
       const doppler = clamp01(0.5 - c * 0.45 + lensedBoost)
       const radialFade = Math.exp(-Math.max(0, rNorm - 1.15) * 0.62)
       const hotness = clamp01(doppler * 0.72 + (1 - Math.min(1, (rNorm - 1.05) / 1.4)) * 0.35 + Math.hypot(vx, vy) * 0.12)
-      const col = hotness > 0.74 ? palette.photon : hotness > 0.44 ? palette.champagne : palette.pewter
-      const alpha = (0.28 + 0.64 * doppler) * radialFade * (0.68 + excited * 0.32) * dim
-      plot(data, w, h, px, py, col, alpha)
+      const col = hotness > 0.7 ? palette.photon : hotness > 0.4 ? palette.champagne : palette.pewter
+      const alpha = (0.34 + 0.62 * doppler) * radialFade * (0.72 + excited * 0.28) * dim
+      const drawPx = palette.light ? plot : plotAdd
+      drawPx(data, w, h, px, py, col, alpha)
     }
 
     // Unified Title particles (affected by pointer wind, click gravity waves, and scroll infall!)

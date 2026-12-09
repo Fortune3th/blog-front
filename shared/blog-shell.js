@@ -416,6 +416,27 @@ export function mountLuxuryBlog({ storageKey, brand, coordLabel, lightLabel, dar
   })
 
   mountFineCursor(document.getElementById('fine-cursor'))
+
+  // Inject minimal 01–04 edition switcher only when browsing multi-edition preview
+  if (/\/v[1-4]-/.test(window.location.pathname)) {
+    const editions = [
+      { path: '/v1-eclipse/', code: '01', name: 'ECLIPSE' },
+      { path: '/v2-nebula/', code: '02', name: 'NEBULA' },
+      { path: '/v3-blackhole/', code: '03', name: 'HORIZON' },
+      { path: '/v4-pluto/', code: '04', name: 'PLUTO' },
+    ]
+    const nav = document.createElement('nav')
+    nav.className = 'edition-switcher'
+    nav.setAttribute('aria-label', 'Switch preview edition')
+    nav.innerHTML = editions
+      .map((ed) => {
+        const cur = window.location.pathname.startsWith(ed.path)
+        return `<a href="${ed.path}" ${cur ? 'aria-current="true"' : ''}>${ed.code} <span>${ed.name}</span></a>`
+      })
+      .join('')
+    document.body.appendChild(nav)
+  }
+
   window.addEventListener('hashchange', renderRoute)
   renderRoute()
 }
