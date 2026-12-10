@@ -877,18 +877,15 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
       plot(data, w, h, px, py, col, fade * (0.46 + excited * 0.44) * dim)
     }
 
-    // Publish live Pluto & Kuiper Dust gravity field to the particle cursor
-    const cDistPluto = ptrInside ? Math.hypot(pointerX - ox, pointerY - oy) : 1e6
-    const bodyTidal = cDistPluto < or * 1.55 ? Math.pow(clamp01(1 - cDistPluto / (or * 1.55)), 1.15) * 0.78 : 0
-    const dustDensity = Math.min(1.15, hitMass / 26)
+    // Pluto's dwarf-planet gravity is too weak to tidally strip/shatter the cursor
     window.__COSMIC_FIELD__ = {
       kind: 'pluto',
       cx: ox / scale,
       cy: oy / scale,
       r: or / scale,
       horizonR: 0,
-      density: ptrInside ? Math.max(dustDensity, bodyTidal) : 0,
-      tidal: ptrInside ? Math.max(bodyTidal, dustDensity * 0.45) : 0,
+      density: 0,
+      tidal: 0,
       spin: 1,
       flowX: 0,
       flowY: 0,
