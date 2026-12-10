@@ -43,7 +43,7 @@ const TAU = Math.PI * 2
 const BAYER_4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
 
 const PULSE_SLOTS = 6
-const PULSE_LIFE = 2400
+const PULSE_LIFE = 1350
 const TITLE_TEXT = 'SHIYUN'
 
 function hash(v) {
@@ -367,15 +367,17 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
       0.055 * Math.cos(a * 7 - 0.9) +
       0.035 * Math.sin(a * 11 + 0.3)
 
-    const knotCount = 44
+    const knotCount = 48
     const knotAng = new Float32Array(knotCount)
     const knotZ = new Float32Array(knotCount)
     const knotR = new Float32Array(knotCount)
     for (let k = 0; k < knotCount; k++) {
-      const a = (k / knotCount) * TAU + (hash(k * 9 + 1) - 0.5) * 0.16
+      const a = (k / knotCount) * TAU + (hash(k * 9 + 1) - 0.5) * 0.14
       knotAng[k] = a
-      knotZ[k] = (hash(k * 9 + 2) - 0.5) * 0.92
-      knotR[k] = (0.86 + (hash(k * 9 + 3) - 0.5) * 0.2) * scallopedShape(a)
+      // Bipolar 3D barrel distribution: clearly separated near mouth (z < 0) & far mouth (z > 0)
+      const rimSign = k % 3 === 0 ? -1 : k % 3 === 1 ? 1 : 0
+      knotZ[k] = rimSign !== 0 ? rimSign * (0.48 + hash(k * 9 + 2) * 0.42) : (hash(k * 9 + 2) - 0.5) * 0.56
+      knotR[k] = (0.86 + (hash(k * 9 + 3) - 0.5) * 0.18) * scallopedShape(a)
     }
 
     for (let i = 0; i < cloudCount; i++) {
@@ -391,34 +393,52 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
       let angOut = 0
       let zone = 2
       let bright = 0.5
-      let spin = 0.000045
+      let spin = 0.000038
 
-      if (pick < 0.2) {
-        // --- 3D Luminous Hollow Interior Cavity (Cobalt core -> Emerald-teal wisps) ---
+      if (pick < 0.17) {
+        // --- 3D Luminous Hollow Interior Cavity (Cobalt core -> Emerald-teal 3D tunnel) ---
         const ang = u1 * TAU
         const rad = Math.pow(u2, 0.72) * 0.78
         const lobe = scallopedShape(ang) * 0.96
         x3 = Math.cos(ang) * rad * lobe
         y3 = Math.sin(ang) * rad * 0.82 * lobe
-        z3 = (u3 + u4 - 1) * 0.72
+        z3 = (u3 + u4 - 1) * 0.95
         angOut = ang
         zone = rad < 0.44 ? 0 : 1
-        bright = 0.24 + 0.36 * (rad / 0.78)
-        spin = -0.000035 * (0.6 + u4 * 0.8)
-      } else if (pick < 0.78) {
-        // --- 3D Sculpted Hollow Barrel-Torus Filamental Shell (irregular scalloped lobes!) ---
+        bright = 0.22 + 0.36 * (rad / 0.78)
+        spin = -0.000028 * (0.6 + u4 * 0.8)
+      } else if (pick < 0.32) {
+        // --- 36 3D Radial Cometary Pillars (JWST globules pointing toward central White Dwarf!) ---
+        const pillarIdx = Math.floor(u1 * 36)
+        const ang = (pillarIdx / 36) * TAU + (u2 - 0.5) * 0.045
+        const pillarZ = (hash(pillarIdx * 19 + 5) - 0.5) * 1.48
+        const lobe = scallopedShape(ang)
+        const normR = 0.66 + Math.pow(u3, 1.35) * 0.44
+        const rad = normR * lobe
+        x3 = Math.cos(ang) * rad
+        y3 = Math.sin(ang) * rad * 0.82
+        z3 = pillarZ * (0.72 + normR * 0.35) + (u4 - 0.5) * 0.12
+        angOut = ang
+        zone = normR < 0.78 ? 1 : normR < 0.98 ? 3 : 2
+        bright = (1 - (normR - 0.66) / 0.5) * 0.85
+        spin = 0.000034 * (0.75 + u4 * 0.5)
+      } else if (pick < 0.81) {
+        // --- 3D Sculpted Prolate Barrel-Torus Shell (near mouth + waist + far mouth!) ---
         const k = (hash(i * 11 + 6) * knotCount) | 0
-        const gaussA = (u1 + u2 - 1) * 0.22
+        const gaussA = (u1 + u2 - 1) * 0.2
         const ang = knotAng[k] + gaussA
         const lobe = scallopedShape(ang)
         const phi = u3 * TAU
-        const tubeR = (0.08 + Math.pow(u4, 1.4) * 0.24) * lobe
+        const tubeR = (0.075 + Math.pow(u4, 1.4) * 0.22) * lobe
         const rad = knotR[k] + Math.cos(phi) * tubeR
         const normR = rad / lobe
 
-        x3 = Math.cos(ang) * rad
-        y3 = Math.sin(ang) * rad * 0.8
-        z3 = knotZ[k] * 0.55 + Math.sin(phi) * 0.48
+        // Subtle hourglass waist flare toward front & rear rims
+        const zRaw = knotZ[k] * 0.88 + Math.sin(phi) * 0.38
+        const waist = 1 + 0.08 * zRaw * zRaw
+        x3 = Math.cos(ang) * rad * waist
+        y3 = Math.sin(ang) * rad * 0.82 * waist
+        z3 = zRaw
         angOut = ang
 
         if (normR < 0.82) {
@@ -426,14 +446,14 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
           bright = 0.42 + u4 * 0.35
         } else if (normR < 1.05) {
           zone = u4 > 0.45 ? 3 : 2
-          bright = 0.52 + Math.max(0, 1 - Math.abs(normR - 0.93) / 0.16) * 0.45
+          bright = 0.54 + Math.max(0, 1 - Math.abs(normR - 0.93) / 0.16) * 0.46
         } else {
           zone = 4
           bright = 0.38 + u4 * 0.42
         }
-        spin = 0.000045 * (0.7 + u2 * 0.6)
+        spin = 0.000038 * (0.7 + u2 * 0.6)
       } else {
-        // --- 3D Radial Outer Halo Spikes & Ragged Filaments ---
+        // --- 3D Radial Outer Halo Spikes & Bipolar Plumes ---
         const rayIdx = Math.floor(u1 * 28)
         const ang = (rayIdx / 28) * TAU + (u2 - 0.5) * 0.16
         const rayLen = 0.65 + 0.65 * hash(rayIdx * 31 + 7)
@@ -441,12 +461,12 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
         const normR = 1.04 + Math.pow(u3, 1.45) * 0.92 * rayLen
         const rad = normR * lobe
         x3 = Math.cos(ang) * rad
-        y3 = Math.sin(ang) * rad * 0.8
-        z3 = (u4 - 0.5) * 1.15 * Math.max(0.15, normR - 0.85)
+        y3 = Math.sin(ang) * rad * 0.82
+        z3 = (u4 - 0.5) * 1.55 * Math.max(0.22, normR - 0.8)
         angOut = ang
         zone = normR < 1.32 && u2 > 0.4 ? 4 : 5
         bright = (1 - Math.min(1, (normR - 1.04) / 1.05)) * 0.5
-        spin = 0.000025 * (0.6 + u4 * 0.8)
+        spin = 0.000022 * (0.6 + u4 * 0.8)
       }
 
       pX3[i] = x3
@@ -622,8 +642,7 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
     const soft = 26 * scale
     const softSq = soft * soft
     const coreR = 17 * scale
-    const relaxScale = 44 * scale
-    const boost = 1 + excited * 2.4
+    const relaxScale = 130 * scale
     let hitMass = 0
     let flowAccX = 0
     let flowAccY = 0
@@ -634,13 +653,13 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
       if (age < 0 || age > PULSE_LIFE) continue
       actPX[activePulses] = pulseX[r]
       actPY[activePulses] = pulseY[r]
-      actPR[activePulses] = (6 + age * 0.24) * scale
-      actPAmp[activePulses] = Math.exp(-age / 920)
+      actPR[activePulses] = (6 + age * 0.28) * scale
+      actPAmp[activePulses] = Math.exp(-age / 520)
       activePulses++
     }
 
     // Soft ambient radial aura synced to nebula center
-    const breathe = 1 + Math.sin(time * 0.0009) * 0.02 + excited * 0.04
+    const breathe = 1 + Math.sin(time * 0.0009) * 0.02
     const ratio = (or / spriteRadius) * breathe
     const half = (spriteSize * ratio) / 2
     layers.orb.style.transform = `translate(${(ox - half) / scale}px, ${(oy - half) / scale}px) scale(${ratio.toFixed(4)})`
@@ -650,46 +669,48 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
 
     data.fill(0)
 
-    // 3D Parallax Starfield
+    // 3D Parallax Background Starfield (far behind the nebula)
     for (let i = 0; i < starCount; i++) {
       const z = starZ[i]
-      const sx = (starX[i] + camX * 26 * scale * z + w) % w
-      const sy = (starY[i] + camY * 22 * scale * z - scroll * 95 * scale * z + h * 4) % h
+      if (z > 1.18) continue // reserve top ~15% for foreground depth plane rendered after nebula!
+      const sx = (starX[i] + camX * 18 * scale * z + w) % w
+      const sy = (starY[i] + camY * 15 * scale * z - scroll * 75 * scale * z + h * 4) % h
       const pulse = 0.48 + 0.52 * Math.sin(time * 0.0012 + starPhase[i] * 7)
-      plotFn(data, w, h, sx, sy, palette.star, pulse * pulse * (0.38 + 0.48 * z))
+      plotFn(data, w, h, sx, sy, palette.star, pulse * pulse * (0.28 + 0.36 * z))
     }
 
     // Crisp JWST 6-Point Diffraction Stars
     if (currentMode === 'home') {
       const sp = 0.82 + 0.18 * Math.sin(time * 0.0022)
-      drawNeedleStar(data, w, h, w * 0.85 + camX * 16 * scale, h * 0.21 + camY * 14 * scale - scroll * 40 * scale, Math.round(28 * scale), palette.star, sp * dim, palette.light)
-      drawNeedleStar(data, w, h, w * 0.8 + camX * 11 * scale, h * 0.88 + camY * 10 * scale - scroll * 28 * scale, Math.round(14 * scale), palette.star, sp * 0.82 * dim, palette.light)
-      drawNeedleStar(data, w, h, w * 0.11 + camX * 9 * scale, h * 0.16 + camY * 9 * scale - scroll * 24 * scale, Math.round(13 * scale), palette.star, sp * 0.76 * dim, palette.light)
+      drawNeedleStar(data, w, h, w * 0.85 + camX * 22 * scale, h * 0.21 + camY * 18 * scale - scroll * 40 * scale, Math.round(28 * scale), palette.star, sp * dim, palette.light)
+      drawNeedleStar(data, w, h, w * 0.8 + camX * 14 * scale, h * 0.88 + camY * 12 * scale - scroll * 28 * scale, Math.round(14 * scale), palette.star, sp * 0.82 * dim, palette.light)
+      drawNeedleStar(data, w, h, w * 0.11 + camX * 12 * scale, h * 0.16 + camY * 10 * scale - scroll * 24 * scale, Math.round(13 * scale), palette.star, sp * 0.76 * dim, palette.light)
     }
 
-    // Central White Dwarf luminous core
-    const wd = 0.78 + 0.22 * Math.sin(time * 0.0028)
+    // Central White Dwarf luminous core (anchored at 3D barrel center z=0)
+    const wd = 0.82 + 0.18 * Math.sin(time * 0.0028)
     plotFn(data, w, h, ox, oy, palette.shellIvory, wd * dim)
-    plotFn(data, w, h, ox + 1, oy, palette.cavityTeal, wd * 0.65 * dim)
-    plotFn(data, w, h, ox - 1, oy, palette.cavityTeal, wd * 0.65 * dim)
-    plotFn(data, w, h, ox, oy + 1, palette.cavityTeal, wd * 0.65 * dim)
-    plotFn(data, w, h, ox, oy - 1, palette.cavityTeal, wd * 0.65 * dim)
+    plotFn(data, w, h, ox + 1, oy, palette.cavityTeal, wd * 0.7 * dim)
+    plotFn(data, w, h, ox - 1, oy, palette.cavityTeal, wd * 0.7 * dim)
+    plotFn(data, w, h, ox, oy + 1, palette.cavityTeal, wd * 0.7 * dim)
+    plotFn(data, w, h, ox, oy - 1, palette.cavityTeal, wd * 0.7 * dim)
 
-    // TRUE 3D CAMERA ROTATION MATRIX FOR THE HOLLOW NEBULA BARREL!
-    // Moving your mouse orbits the camera around the 3D barrel so foreground & rear walls separate in depth!
-    const yaw = 0.26 + camX * 0.42 + Math.sin(time * 0.00028) * 0.12 + phase * 0.35
-    const pitch = -0.22 + camY * 0.36 + Math.cos(time * 0.00023) * 0.09
-    const roll = -0.28 + time * 0.000018 * boost
+    // TRUE STEREOSCOPIC 3D CAMERA MATRIX FOR THE M57 PROLATE BARREL!
+    // Strong perspective (fov=2.35) + oblique 3D tilt separates near mouth & far mouth clearly;
+    // ZERO boost/rotation when MENU expands!
+    const yaw = 0.36 + camX * 0.54 + Math.sin(time * 0.00036) * 0.13 + phase * 0.32
+    const pitch = -0.38 + camY * 0.44 + Math.cos(time * 0.00029) * 0.1
+    const roll = -0.28
     const cy = Math.cos(yaw)
     const sy = Math.sin(yaw)
     const cp = Math.cos(pitch)
     const sp = Math.sin(pitch)
     const cr = Math.cos(roll)
     const sr = Math.sin(roll)
-    const fov = 3.6 // 3D perspective camera distance
+    const fov = 2.35 // Strong 3D perspective lens: front rim ~1.45x larger than rear rim!
 
-    const drag = Math.pow(0.966, step || 1)
-    const baseRestoreK = 0.0108 * step
+    const drag = Math.pow(0.895, step || 1)
+    const baseRestoreK = 0.042 * step
     const pulseBand = 32 * scale
     const radScale = or * breathe
 
@@ -698,12 +719,12 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
     const tMorph3 = time * 0.00078
 
     for (let i = 0; i < cloudCount; i++) {
-      // Gentle differential drift in the 3D barrel's X-Y plane
+      // Gentle constant differential drift in the 3D barrel's X-Y plane (never accelerated by MENU!)
       let x0 = pX3[i]
       let y0 = pY3[i]
       let z0 = pZ3[i]
       if (dt > 0) {
-        const dAng = pSpin[i] * dt * boost
+        const dAng = pSpin[i] * dt
         pAng[i] += dAng
         const cd = Math.cos(dAng)
         const sd = Math.sin(dAng)
@@ -837,27 +858,56 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
 
       if (px < -2 || py < -2 || px > w + 2 || py > h + 2) continue
 
-      // Depth-cued luminosity: front rim crisper & brighter, rear wall softer atmospheric depth!
-      const depthShade = clamp01(0.58 + (0.65 - z2) * 0.34)
-      const twinkle = 0.72 + 0.28 * Math.sin(time * 0.0022 + pPhase[i])
+      // Stereoscopic depth cues:
+      // 1) Strong near-vs-far contrast (front mouth crisp & bright; far mouth veiled in O-III mist)
+      // 2) Aerial perspective cooling on rear wall (z2 > 0.25 shifts subtly toward cobalt/teal)
+      // 3) Near-field perspective kernel bloom (z2 < -0.26 pops forward as luminous 2px star-knots!)
+      const nearness = clamp01((0.75 - z2) / 1.55)
+      const depthShade = 0.34 + nearness * nearness * 0.94
+      const twinkle = 0.74 + 0.26 * Math.sin(time * 0.0022 + pPhase[i])
       const kinetic = clamp01(Math.hypot(vx, vy) * 0.22)
+      const isRearVeiled = z2 > 0.28 && (z === 2 || z === 3) && (i & 3) === 0
       const col =
         kinetic > 0.48
           ? palette.shellIvory
-          : z === 0
-            ? palette.cavityCore
-            : z === 1
-              ? palette.cavityTeal
-              : z === 2
-                ? palette.shellGold
-                : z === 3
-                  ? palette.shellIvory
-                  : z === 4
-                    ? palette.shockCoral
-                    : palette.haloIndigo
+          : isRearVeiled
+            ? palette.cavityTeal
+            : z === 0
+              ? palette.cavityCore
+              : z === 1
+                ? palette.cavityTeal
+                : z === 2
+                  ? palette.shellGold
+                  : z === 3
+                    ? palette.shellIvory
+                    : z === 4
+                      ? palette.shockCoral
+                      : palette.haloIndigo
 
-      const alpha = pBright[i] * depthShade * twinkle * (0.72 + kinetic * 0.4 + excited * 0.25) * dim
+      const alpha = pBright[i] * depthShade * twinkle * (0.72 + kinetic * 0.38 + excited * 0.14) * dim
       plotFn(data, w, h, px, py, col, alpha)
+      // Foreground knots closer to the camera get sub-pixel cross bloom for unmistakable 3D depth!
+      if (z2 < -0.28 && alpha > 0.32 && (i & 1) === 0) {
+        const bloom = alpha * clamp01((-0.28 - z2) * 0.85) * 0.44
+        plotFn(data, w, h, px + 1, py, col, bloom)
+        plotFn(data, w, h, px - 1, py, col, bloom)
+        plotFn(data, w, h, px, py + 1, col, bloom)
+        plotFn(data, w, h, px, py - 1, col, bloom)
+      }
+    }
+
+    // Foreground Parallax Stars (closer to viewer than M57 -> stronger opposite parallax!)
+    for (let i = 0; i < starCount; i++) {
+      const z = starZ[i]
+      if (z <= 1.18) continue
+      const fg = z - 0.65
+      const sx = (starX[i] + camX * 48 * scale * fg + w) % w
+      const sy = (starY[i] + camY * 42 * scale * fg - scroll * 135 * scale * fg + h * 4) % h
+      const pulse = 0.62 + 0.38 * Math.sin(time * 0.0018 + starPhase[i] * 7)
+      const a = pulse * 0.78 * dim
+      plotFn(data, w, h, sx, sy, palette.shellIvory, a)
+      plotFn(data, w, h, sx + 1, sy, palette.star, a * 0.34)
+      plotFn(data, w, h, sx - 1, sy, palette.star, a * 0.34)
     }
 
     // Publish real-time M57 gravitational & gas-density field to the particle cursor!
@@ -882,9 +932,9 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
     }
     window.__COSMIC_FIELD__ = cosmicField
 
-    // Unified Title particles (sharing the same Plummer attraction & slingshot dispersion!)
-    const titleStiff = 0.026 * step
-    const titleDamp = Math.pow(0.91, step || 1)
+    // Unified Title particles (snappy recovery ~0.5s)
+    const titleStiff = 0.055 * step
+    const titleDamp = Math.pow(0.85, step || 1)
     const titleReachSq = gravReachSq * 0.58
     const titleReach = Math.sqrt(titleReachSq)
     for (let i = 0; i < titleCount; i++) {
