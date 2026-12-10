@@ -16,9 +16,12 @@
 const PARTICLE_COUNT = 128
 const CAPTURED_SLOTS = 140
 const TRAIL_MS = 145
-const STORAGE_KEY = 'shiyun-cursor-shape-v2'
+const MASS_TRAIL_MS = 300
+const HISTORY_MS = 320
+const STORAGE_KEY = 'shiyun-cursor-shape-v3'
 
 export const CURSOR_SHAPES = [
+  { id: 'mass', glyph: '·', label: '质点' },
   { id: 'droplet', glyph: '◈', label: '三体水滴' },
   { id: 'star', glyph: '✦', label: '四芒星' },
   { id: 'binary', glyph: '◌', label: '星轨双星' },
@@ -145,6 +148,25 @@ const BINARY_META = Array.from({ length: PARTICLE_COUNT }, (_, i) => {
   }
 })
 
+// 0. Point Mass · — the cursor is a test particle in this universe.
+// No drawn silhouette: a pinpoint core, a faint Airy ring, and a trail that is
+// literally its own recent trajectory (so gravity bends it, speed stretches it).
+const MASS_META = Array.from({ length: PARTICLE_COUNT }, (_, i) => {
+  if (i < 5) return { kind: 'core', x: ANCHOR_OFFSETS[i][0] * 0.55, y: ANCHOR_OFFSETS[i][1] * 0.55, lag: 0.02 }
+  if (i < 37) {
+    const a = ((i - 5) / 32) * Math.PI * 2
+    return { kind: 'ring', a, lag: 0.04 }
+  }
+  const k = (i - 37) / (PARTICLE_COUNT - 38)
+  return {
+    kind: 'trail',
+    k,
+    jx: (hash(i * 23 + 1) - 0.5) * 0.9,
+    jy: (hash(i * 23 + 2) - 0.5) * 0.9,
+    lag: 0.17 + k * 0.83,
+  }
+})
+
 const DROPLET_ORIGINS = buildDropletOrigins()
 const STAR_ORIGINS = buildStarOrigins()
 
@@ -164,7 +186,7 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
   const saved = localStorage.getItem(STORAGE_KEY)
   let shapeId = CURSOR_SHAPES.some((s) => s.id === (initialShape || saved))
     ? initialShape || saved
-    : 'droplet'
+    : 'mass'
 
   let frame = null
   let visible = false
@@ -273,7 +295,7 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
     prevPtr = { x: nx, y: ny }
     pointer = { x: nx, y: ny }
     history.push({ x: nx, y: ny, time: t })
-    while (history.length > 1 && history[0].time < t - TRAIL_MS) history.shift()
+    while (history.length > 1 && history[0].time < t - HISTORY_MS) history.shift()
     const el = e.target
     hoveringInteractive = Boolean(el && el.closest && el.closest('a, button, input, [role="button"]'))
     visible = true
@@ -327,6 +349,16 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
   }
 
   const targetFor = (i, time, hb) => {
+    if (shapeId === 'mass') {
+      const m = MASS_META[i]
+      if (m.kind === 'core') return { x: m.x, y: m.y, lag: m.lag, zone: 'core' }
+      if (m.kind === 'ring') {
+        // Airy ring: 3.6px at rest, opens into an 8px focus reticle over links
+        const r = 3.6 + hb * 4.6 + Math.sin(time * 0.0021) * 0.25
+        return { x: Math.cos(m.a) * r, y: Math.sin(m.a) * r, lag: m.lag, zone: 'ring' }
+      }
+      return { x: m.jx, y: m.jy, lag: m.lag, zone: 'trail', k: m.k }
+    }
     if (shapeId === 'droplet') {
       const base = DROPLET_ORIGINS[i]
       const stretchX = 1 + Math.min(1, moveSpeed) * 0.16 - hb * 0.08
@@ -542,7 +574,7 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
           p.x += (tgt.x - p.x) * pull
           p.y += (tgt.y - p.y) * pull
           const slow = Math.pow(Math.max(0, (tgt.lag - 0.16) / 0.84), 0.58)
-          const tr = at(time - slow * TRAIL_MS)
+          const tr = at(time - slow * (shapeId === 'mass' ? MASS_TRAIL_MS : TRAIL_MS))
           const homeWX = tr.x + p.x
           const homeWY = tr.y + p.y
 
@@ -623,7 +655,25 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
         p.ry = drawY
         const shimmer = 0.48 + (Math.sin(time * 0.004 + p.phase) + 1) * 0.22
 
-        if (shapeId === 'droplet') {
+        if (shapeId === 'mass') {
+          if (freeFactor > 0.32 && i % 2 === 0) {
+            ctx.fillStyle = fieldTint
+            ctx.globalAlpha = (0.5 + 0.34 * shimmer) * pressOpacity
+          } else if (tgt.zone === 'core') {
+            ctx.fillStyle = ink
+            ctx.globalAlpha = (i === 0 ? 1 : 0.7) * Math.max(0.35, pressOpacity)
+          } else if (tgt.zone === 'ring') {
+            ctx.fillStyle = hoverBlend > 0.3 ? accent : ink
+            ctx.globalAlpha = (0.14 + hoverBlend * 0.46 + freeFactor * 0.3) * shimmer * pressOpacity
+          } else {
+            // Trail only exists while moving: it is the particle's real path, fading with age
+            const motion = Math.min(1, moveSpeed * 1.5) + freeFactor
+            const fade = Math.pow(1 - tgt.k, 1.6)
+            ctx.fillStyle = tgt.k < 0.22 ? ink : fieldTint
+            ctx.globalAlpha = Math.min(0.85, motion * fade * 0.62) * shimmer * pressOpacity
+          }
+          if (ctx.globalAlpha < 0.01) continue
+        } else if (shapeId === 'droplet') {
           if (freeFactor > 0.32 && (i % 3 === 0 || tgt.zone === 'rim' || tgt.zone === 'tail')) {
             // Ionized stardust glow while scattered inside the galaxy's gravity field!
             ctx.fillStyle = i % 2 === 0 ? fieldTint : ink
