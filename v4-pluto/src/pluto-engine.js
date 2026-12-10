@@ -15,8 +15,8 @@ const PALETTES = {
     pewter: [134, 126, 120],
     bone: [208, 202, 194],
     frost: [240, 242, 246],
-    hazeBright: [188, 206, 224],
-    hazeDeep: [104, 124, 148],
+    hazeBright: [182, 196, 212],
+    hazeDeep: [108, 122, 140],
     star: [214, 220, 232],
     ink: [240, 240, 236],
   },
@@ -150,7 +150,7 @@ function renderPlutoShell(target, size, cx, cy, radius, isBacklit, palette) {
           target[idx] = col[0]
           target[idx + 1] = col[1]
           target[idx + 2] = col[2]
-          target[idx + 3] = Math.round(clamp01(0.3 + 0.62 * litSide) * 255)
+          target[idx + 3] = Math.round(clamp01(0.14 + 0.34 * litSide) * 255)
         }
         continue
       }
@@ -160,7 +160,7 @@ function renderPlutoShell(target, size, cx, cy, radius, isBacklit, palette) {
         target[idx] = palette.hazeBright[0]
         target[idx + 1] = palette.hazeBright[1]
         target[idx + 2] = palette.hazeBright[2]
-        target[idx + 3] = 255
+        target[idx + 3] = 145
         continue
       }
 

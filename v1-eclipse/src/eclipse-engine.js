@@ -18,7 +18,7 @@ const PALETTES = {
     ink: [238, 229, 214],
     star: [198, 188, 170],
     dune: [14, 12, 13],
-    duneRidge: [236, 188, 114],
+    duneRidge: [178, 166, 148],
   },
   light: {
     light: true,
@@ -30,7 +30,7 @@ const PALETTES = {
     ink: [26, 24, 21],
     star: [128, 118, 104],
     dune: [232, 226, 214],
-    duneRidge: [150, 96, 44],
+    duneRidge: [146, 134, 118],
   },
 }
 
@@ -523,7 +523,7 @@ export function createEclipseScene({
         // Sunlit golden crest along the dune ridge
         if (depth < 1.65) {
           if (pixelHash(x, y, 0x1f) < 0.72) {
-            tint(idx, palette.duneRidge, palette.light ? 0.52 : 0.64)
+            tint(idx, palette.duneRidge, palette.light ? 0.34 : 0.36)
           }
           continue
         }
@@ -833,7 +833,7 @@ export function createEclipseScene({
         const along = centerAlong + w
         const px = baseX + ux * along + nx * ridgeCurve(along)
         const py = baseY + uy * along + ny * ridgeCurve(along)
-        plot(data, width, height, px, py, color, (0.25 + 0.48 * falloff) * dim)
+        plot(data, width, height, px, py, color, (0.12 + 0.24 * falloff) * dim)
       }
     }
   }
@@ -845,7 +845,7 @@ export function createEclipseScene({
       const fade = activeAmp[r] / (6 * scale)
       for (let ring = 0; ring < 2; ring++) {
         const radius = ring === 0 ? front : front * 0.62
-        const strength = ring === 0 ? 0.62 : 0.26
+        const strength = ring === 0 ? 0.34 : 0.14
         const count = Math.min(320, Math.floor((TAU * radius) / (2.3 * scale)))
         for (let k = 0; k < count; k++) {
           if (hash(k * 31 + r * 977 + (radius | 0)) > 0.68) continue
