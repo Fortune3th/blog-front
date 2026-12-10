@@ -475,11 +475,8 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
     }
     if (shapeId === 'star') {
       const base = STAR_ORIGINS[i]
-      const ang = hb * (Math.PI / 4) + Math.sin(time * 0.0011) * 0.03
-      const sc = 1 + hb * 0.16
-      const c = Math.cos(ang) * sc
-      const s = Math.sin(ang) * sc
-      return { x: base.x * c - base.y * s, y: base.x * s + base.y * c, lag: base.r, zone: base.zone, alpha: base.alpha, size: base.size }
+      const sc = 1 + hb * 0.12
+      return { x: base.x * sc, y: base.y * sc, lag: base.r, zone: base.zone, alpha: base.alpha, size: base.size }
     }
     const m = BINARY_META[i]
     const tilt = -0.45
@@ -564,18 +561,11 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
       }
     }
 
-    // Compute gravitational tidal + ram-pressure breakup intensity!
-    // Hovering inside a dense galaxy ring gently loosens & tidally stretches the cursor;
-    // sweeping/plunging through the galaxy dramatically shatters it into free-flying particles!
+    // Keep cursor shape consistently intact across all cosmic scenes (no tidal shattering)
     const ptrSpd = Math.hypot(ptrVelX, ptrVelY)
-    const ramStress = fieldDensity * (0.42 + Math.min(2.2, ptrSpd * 0.095))
-    const rawDisrupt = clamp01(Math.max(fieldTidal * 0.92, ramStress) * (1 - hoverBlend * 0.5))
-    // Fast tidal breakup on impact; snappy self-gravitating re-condensation (~0.35s) after exiting!
-    const dRate = rawDisrupt > disruption ? Math.min(1, 0.28 * fs) : Math.min(1, 0.16 * fs)
-    prevDisrupt = disruption
-    disruption += (rawDisrupt - disruption) * dRate
-    if (disruption < 0.004) disruption = 0
-    const disruptImpulse = Math.max(0, disruption - prevDisrupt)
+    prevDisrupt = 0
+    disruption = 0
+    const disruptImpulse = 0
 
     // Render click-release bursts
     for (let i = bursts.length - 1; i >= 0; i--) {
