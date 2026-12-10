@@ -37,7 +37,9 @@ const PALETTES = {
 
 const MAX_BUFFER_PIXELS = 1_450_000
 const MAX_TITLE_PARTICLES = 24_000
-const WIND_RADIUS = 105
+const GRAV_RADIUS = 186
+const SHOCK_RADIUS = 122
+const SENSE_RADIUS = 56
 const TAU = Math.PI * 2
 const BAYER_4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
 
@@ -707,11 +709,25 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
 
     const dim = currentMode === 'home' ? 1 - 0.68 * smoothstep(0.7, 1.4, scroll) : 0.72
     const dissolve = smoothstep(0.05, 0.75, scroll)
-    const windReach = WIND_RADIUS * scale
-    const windReachSq = windReach * windReach
-    const ptrActive = dt > 0 && pointerX > -1e4
+    const gravReach = GRAV_RADIUS * scale
+    const gravReachSq = gravReach * gravReach
+    const shockReach = SHOCK_RADIUS * scale
+    const senseReach = SENSE_RADIUS * scale
+    const senseReachSq = senseReach * senseReach
+    const ptrInside = pointerX > -1e4
+    const ptrActive = dt > 0 && ptrInside
     const ptrSpeed = Math.hypot(ptrVX, ptrVY)
+    const uSpeed = ptrSpeed / Math.max(1, scale)
+    const impactRegime = smoothstep(2.8, 12.0, uSpeed)
+    const gravWeight = 1 - impactRegime * 0.78
+    const ptrUX = ptrSpeed > 0.01 ? ptrVX / ptrSpeed : 1
+    const ptrUY = ptrSpeed > 0.01 ? ptrVY / ptrSpeed : 0
+    const soft = 26 * scale
+    const softSq = soft * soft
+    const coreR = 16 * scale
+    const relaxScale = 44 * scale
     const boost = 1 + excited * 2.5
+    let hitMass = 0
 
     let activePulses = 0
     for (let r = 0; r < PULSE_SLOTS; r++) {
@@ -768,9 +784,9 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
     }
 
     // 5,400 Momentum Kuiper Ice Dust Particles
-    const drag = Math.pow(0.935, step || 1)
-    const restoreK = 0.018 * step
-    const pulseBand = 28 * scale
+    const drag = Math.pow(0.966, step || 1)
+    const baseRestoreK = 0.0108 * step
+    const pulseBand = 30 * scale
     const spread = Math.min(1.8, (240 * scale) / Math.max(1, or))
 
     for (let i = 0; i < dustCount; i++) {
@@ -788,15 +804,48 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
 
       if (dt > 0) {
         if (ptrActive) {
-          const rx = px - pointerX
-          const ry = py - pointerY
-          const d2 = rx * rx + ry * ry
-          if (d2 < windReachSq && d2 > 0.1) {
-            const d = Math.sqrt(d2)
-            const wgt = 1 - d / windReach
-            const w2 = wgt * wgt
-            vx += (ptrVX * 0.14 * w2 + (rx / d) * w2 * 0.55 - (ry / d) * w2 * Math.min(2.2, ptrSpeed * 0.08)) * step
-            vy += (ptrVY * 0.14 * w2 + (ry / d) * w2 * 0.55 + (rx / d) * w2 * Math.min(2.2, ptrSpeed * 0.08)) * step
+          const gx = pointerX - px
+          const gy = pointerY - py
+          if (gx > -gravReach && gx < gravReach && gy > -gravReach && gy < gravReach) {
+            const d2 = gx * gx + gy * gy
+            if (d2 < gravReachSq && d2 > 0.04) {
+              const d = Math.sqrt(d2)
+              const nx = gx / d
+              const ny = gy / d
+              const fall = 1 - d / gravReach
+              const f2 = fall * fall
+
+              if (d2 < senseReachSq) {
+                const sw = 1 - d / senseReach
+                hitMass += sw * sw
+              }
+
+              const plummer = (d * soft) / (d2 + softSq)
+              const corePush = d < coreR ? (1 - d / coreR) * 0.65 : 0
+              const gPull = (plummer * 1.42 - corePush) * f2 * gravWeight * scale
+              const gSwirl = plummer * 0.72 * f2 * (0.55 + 0.45 * gravWeight) * scale
+              vx += (nx * gPull - ny * gSwirl) * step
+              vy += (ny * gPull + nx * gSwirl) * step
+
+              if (impactRegime > 0.01 && d < shockReach) {
+                const sf = 1 - d / shockReach
+                const s2 = sf * sf
+                const rx = -gx
+                const ry = -gy
+                const along = rx * ptrUX + ry * ptrUY
+                const perp = rx * -ptrUY + ry * ptrUX
+                const latSign = Math.abs(perp) > 3 * scale ? (perp > 0 ? 1 : -1) : (i & 1) === 0 ? 1 : -1
+                const turb = 0.65 + 0.72 * Math.sin(i * 1.73)
+                const shockPwr = Math.min(5.0, uSpeed * 0.23) * impactRegime * s2 * turb * scale
+                if (along < -26 * scale) {
+                  vx += (-ptrUY * -latSign * 0.32 + ptrUX * 0.5 - nx * 0.26) * shockPwr * step
+                  vy += (ptrUX * -latSign * 0.32 + ptrUY * 0.5 - ny * 0.26) * shockPwr * step
+                } else {
+                  vx += (-nx * 0.7 + -ptrUY * latSign * 0.8 + ptrUX * 0.28) * shockPwr * step
+                  vy += (-ny * 0.7 + ptrUX * latSign * 0.8 + ptrUY * 0.28) * shockPwr * step
+                }
+              }
+            }
           }
         }
         for (let p = 0; p < activePulses; p++) {
@@ -806,12 +855,15 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
           const delta = d - actPR[p]
           if (delta > -pulseBand && delta < pulseBand) {
             const env = (1 - Math.abs(delta) / pulseBand) * actPAmp[p]
-            vx += (rx / d) * env * 1.45 * step
-            vy += (ry / d) * env * 1.45 * step
+            vx += (rx / d) * env * 2.0 * step
+            vy += (ry / d) * env * 2.0 * step
           }
         }
-        vx = (vx - dx * restoreK) * drag
-        vy = (vy - dy * restoreK) * drag
+        const disp = Math.hypot(dx, dy)
+        const kEff = baseRestoreK / (1 + disp / relaxScale)
+        const curl = kEff * 0.22
+        vx = (vx - dx * kEff + dy * curl) * drag
+        vy = (vy - dy * kEff - dx * curl) * drag
         dx += vx * step
         dy += vy * step
         dustDX[i] = dx
@@ -828,9 +880,29 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
       plot(data, w, h, px, py, col, fade * (0.46 + excited * 0.44) * dim)
     }
 
+    // Publish live Pluto & Kuiper Dust gravity field to the particle cursor
+    const cDistPluto = ptrInside ? Math.hypot(pointerX - ox, pointerY - oy) : 1e6
+    const bodyTidal = cDistPluto < or * 1.55 ? Math.pow(clamp01(1 - cDistPluto / (or * 1.55)), 1.15) * 0.78 : 0
+    const dustDensity = Math.min(1.15, hitMass / 26)
+    window.__COSMIC_FIELD__ = {
+      kind: 'pluto',
+      cx: ox / scale,
+      cy: oy / scale,
+      r: or / scale,
+      horizonR: 0,
+      density: ptrInside ? Math.max(dustDensity, bodyTidal) : 0,
+      tidal: ptrInside ? Math.max(bodyTidal, dustDensity * 0.45) : 0,
+      spin: 1,
+      flowX: 0,
+      flowY: 0,
+      tint: palette.light ? '#5c82ac' : '#8ec6f8',
+    }
+
     // Unified Title particles
-    const titleStiff = 0.036 * step
-    const titleDamp = Math.pow(0.86, step || 1)
+    const titleStiff = 0.026 * step
+    const titleDamp = Math.pow(0.91, step || 1)
+    const titleReachSq = gravReachSq * 0.58
+    const titleReach = Math.sqrt(titleReachSq)
     for (let i = 0; i < titleCount; i++) {
       const s = titleSeed[i]
       const q = smoothstep(s * 0.5, s * 0.5 + 0.5, dissolve)
@@ -844,15 +916,20 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
 
       if (dt > 0) {
         if (ptrActive) {
-          const rx = x - pointerX
-          const ry = y - pointerY
-          const d2 = rx * rx + ry * ry
-          if (d2 < windReachSq * 0.72 && d2 > 0.1) {
+          const gx = pointerX - x
+          const gy = pointerY - y
+          const d2 = gx * gx + gy * gy
+          if (d2 < titleReachSq && d2 > 0.1) {
             const d = Math.sqrt(d2)
-            const wgt = 1 - d / (windReach * 0.85)
-            vx += (ptrVX * 0.12 + (rx / d) * 0.85) * wgt * wgt * step
-            vy += (ptrVY * 0.12 + (ry / d) * 0.85) * wgt * wgt * step
-            flash = wgt * 0.35
+            const wgt = 1 - d / titleReach
+            const w2 = wgt * wgt
+            const nx = gx / d
+            const ny = gy / d
+            const pull = (d > 14 * scale ? 0.52 : -0.35) * gravWeight * w2 * scale
+            const blast = Math.min(3.6, uSpeed * 0.19) * impactRegime * w2 * scale
+            vx += (nx * pull - nx * blast + ptrVX * 0.12 * impactRegime * w2) * step
+            vy += (ny * pull - ny * blast + ptrVY * 0.12 * impactRegime * w2) * step
+            flash = wgt * (0.28 + impactRegime * 0.35)
           }
         }
         for (let p = 0; p < activePulses; p++) {

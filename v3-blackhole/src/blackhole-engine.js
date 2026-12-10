@@ -37,7 +37,9 @@ const PALETTES = {
 
 const MAX_BUFFER_PIXELS = 1_450_000
 const MAX_TITLE_PARTICLES = 24_000
-const WIND_RADIUS = 110
+const GRAV_RADIUS = 192
+const SHOCK_RADIUS = 126
+const SENSE_RADIUS = 52
 const TAU = Math.PI * 2
 const BAYER_4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
 
@@ -249,6 +251,19 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
   let resizeTimer = null
   let lastTime = 0
   let lastPhaseOut = -1
+  const cosmicField = {
+    kind: 'blackhole',
+    cx: 0,
+    cy: 0,
+    r: 160,
+    horizonR: 120,
+    density: 0,
+    tidal: 0,
+    spin: 1,
+    flowX: 0,
+    flowY: 0,
+    tint: '#f2d59e',
+  }
 
   const readScroll = () =>
     currentMode === 'home'
@@ -536,11 +551,27 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
 
     const dim = currentMode === 'home' ? 1 - 0.66 * smoothstep(0.7, 1.4, scroll) : 0.78
     const dissolve = smoothstep(0.05, 0.75, scroll)
-    const windReach = WIND_RADIUS * scale
-    const windReachSq = windReach * windReach
-    const ptrActive = dt > 0 && pointerX > -1e4
+    const gravReach = GRAV_RADIUS * scale
+    const gravReachSq = gravReach * gravReach
+    const shockReach = SHOCK_RADIUS * scale
+    const senseReach = SENSE_RADIUS * scale
+    const senseReachSq = senseReach * senseReach
+    const ptrInside = pointerX > -1e4
+    const ptrActive = dt > 0 && ptrInside
     const ptrSpeed = Math.hypot(ptrVX, ptrVY)
+    const uSpeed = ptrSpeed / Math.max(1, scale)
+    const impactRegime = smoothstep(2.8, 12.0, uSpeed)
+    const gravWeight = 1 - impactRegime * 0.78
+    const ptrUX = ptrSpeed > 0.01 ? ptrVX / ptrSpeed : 1
+    const ptrUY = ptrSpeed > 0.01 ? ptrVY / ptrSpeed : 0
+    const soft = 25 * scale
+    const softSq = soft * soft
+    const coreR = 16 * scale
+    const relaxScale = 44 * scale
     const boost = 1 + excited * 2.8
+    let hitMass = 0
+    let flowAccX = 0
+    let flowAccY = 0
 
     let activePulses = 0
     for (let r = 0; r < PULSE_SLOTS; r++) {
@@ -591,9 +622,9 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
     const sr = Math.sin(roll)
     const fov = 5.2
 
-    const drag = Math.pow(0.93, step || 1)
-    const restoreK = 0.02 * step
-    const pulseBand = 28 * scale
+    const drag = Math.pow(0.965, step || 1)
+    const baseRestoreK = 0.0115 * step
+    const pulseBand = 32 * scale
     const shadowCutSq = (or * 0.985) * (or * 0.985)
 
     for (let i = 0; i < pCount; i++) {
@@ -665,15 +696,54 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
 
       if (dt > 0) {
         if (ptrActive) {
-          const rx = px - pointerX
-          const ry = py - pointerY
-          const d2 = rx * rx + ry * ry
-          if (d2 < windReachSq && d2 > 0.1) {
-            const d = Math.sqrt(d2)
-            const wgt = 1 - d / windReach
-            const w2 = wgt * wgt
-            vx += (ptrVX * 0.15 * w2 + (rx / d) * w2 * 0.5 - (ry / d) * w2 * Math.min(2.4, ptrSpeed * 0.085)) * step
-            vy += (ptrVY * 0.15 * w2 + (ry / d) * w2 * 0.5 + (rx / d) * w2 * Math.min(2.4, ptrSpeed * 0.085)) * step
+          const gx = pointerX - px
+          const gy = pointerY - py
+          if (gx > -gravReach && gx < gravReach && gy > -gravReach && gy < gravReach) {
+            const d2 = gx * gx + gy * gy
+            if (d2 < gravReachSq && d2 > 0.04) {
+              const d = Math.sqrt(d2)
+              const nx = gx / d
+              const ny = gy / d
+              const fall = 1 - d / gravReach
+              const f2 = fall * fall
+
+              if (d2 < senseReachSq) {
+                const sw = 1 - d / senseReach
+                const sw2 = sw * sw
+                hitMass += sw2
+                flowAccX += (-s * cr - c * cp * sr) * 1.4 * sw2 * scale
+                flowAccY += (-s * sr + c * cp * cr) * 1.4 * sw2 * scale
+              }
+
+              // 1. Plummer Gravitational Pull + Accretion Vortex around Cursor
+              const plummer = (d * soft) / (d2 + softSq)
+              const corePush = d < coreR ? (1 - d / coreR) * 0.68 : 0
+              const gPull = (plummer * 1.46 - corePush) * f2 * gravWeight * scale
+              const gSwirl = plummer * 0.76 * f2 * (0.55 + 0.45 * gravWeight) * scale
+              vx += (nx * gPull - ny * gSwirl) * step
+              vy += (ny * gPull + nx * gSwirl) * step
+
+              // 2. Hyperbolic Slingshot & Bow-Shock Dispersion tearing open the accretion disk!
+              if (impactRegime > 0.01 && d < shockReach) {
+                const sf = 1 - d / shockReach
+                const s2 = sf * sf
+                const rx = -gx
+                const ry = -gy
+                const along = rx * ptrUX + ry * ptrUY
+                const perp = rx * -ptrUY + ry * ptrUX
+                const latSign = Math.abs(perp) > 3 * scale ? (perp > 0 ? 1 : -1) : Math.sin(pPhase[i]) >= 0 ? 1 : -1
+                const turb = 0.62 + 0.76 * Math.sin(pPhase[i] * 3.7)
+                const shockPwr = Math.min(5.4, uSpeed * 0.24) * impactRegime * s2 * turb * scale
+
+                if (along < -26 * scale) {
+                  vx += (-ptrUY * -latSign * 0.32 + ptrUX * 0.52 - nx * 0.28) * shockPwr * step
+                  vy += (ptrUX * -latSign * 0.32 + ptrUY * 0.52 - ny * 0.28) * shockPwr * step
+                } else {
+                  vx += (-nx * 0.72 + -ptrUY * latSign * 0.82 + ptrUX * 0.3) * shockPwr * step
+                  vy += (-ny * 0.72 + ptrUX * latSign * 0.82 + ptrUY * 0.3) * shockPwr * step
+                }
+              }
+            }
           }
         }
         for (let p = 0; p < activePulses; p++) {
@@ -683,12 +753,16 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
           const delta = d - actPR[p]
           if (delta > -pulseBand && delta < pulseBand) {
             const env = (1 - Math.abs(delta) / pulseBand) * actPAmp[p]
-            vx += (rx / d) * env * 1.55 * step
-            vy += (ry / d) * env * 1.55 * step
+            vx += (rx / d) * env * 2.15 * step
+            vy += (ry / d) * env * 2.15 * step
           }
         }
-        vx = (vx - dx * restoreK) * drag
-        vy = (vy - dy * restoreK) * drag
+        // 3. Non-linear Keplerian Self-Gravitating Orbital Relaxation
+        const disp = Math.hypot(dx, dy)
+        const kEff = baseRestoreK / (1 + disp / relaxScale)
+        const curl = kEff * 0.28
+        vx = (vx - dx * kEff + dy * curl) * drag
+        vy = (vy - dy * kEff - dx * curl) * drag
         dx += vx * step
         dy += vy * step
         pDX[i] = dx
@@ -855,9 +929,34 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
       }
     }
 
+    // Publish live Black Hole & Accretion Disk field to the particle cursor!
+    const areaNorm = Math.min(1.2, Math.max(0.5, (w * h) / 1_250_000))
+    cosmicField.cx = ox / scale
+    cosmicField.cy = oy / scale
+    cosmicField.r = (or * 1.65) / scale
+    cosmicField.horizonR = or / scale
+    if (ptrInside) {
+      const cDist = Math.hypot(pointerX - ox, pointerY - oy)
+      const diskDensity = Math.min(1.35, hitMass / (72 * areaNorm))
+      const horizonTidal = cDist < or * 2.15 ? Math.pow(clamp01(1 - cDist / (or * 2.15)), 1.2) : 0
+      cosmicField.density = dt > 0 ? Math.max(diskDensity, horizonTidal * 0.95) : cosmicField.density
+      cosmicField.tidal = dt > 0 ? Math.max(horizonTidal * 1.15, diskDensity * 0.52) : cosmicField.tidal
+      cosmicField.flowX = hitMass > 0.5 ? (flowAccX / hitMass) / scale : 0
+      cosmicField.flowY = hitMass > 0.5 ? (flowAccY / hitMass) / scale : 0
+      cosmicField.tint = palette.light ? '#885636' : '#f2d59e'
+    } else {
+      cosmicField.density = 0
+      cosmicField.tidal = 0
+      cosmicField.flowX = 0
+      cosmicField.flowY = 0
+    }
+    window.__COSMIC_FIELD__ = cosmicField
+
     // 4. Unified Title particles
-    const titleStiff = 0.036 * step
-    const titleDamp = Math.pow(0.86, step || 1)
+    const titleStiff = 0.026 * step
+    const titleDamp = Math.pow(0.91, step || 1)
+    const titleReachSq = gravReachSq * 0.58
+    const titleReach = Math.sqrt(titleReachSq)
     for (let i = 0; i < titleCount; i++) {
       const s = titleSeed[i]
       const q = smoothstep(s * 0.5, s * 0.5 + 0.5, dissolve)
@@ -871,15 +970,20 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
 
       if (dt > 0) {
         if (ptrActive) {
-          const rx = x - pointerX
-          const ry = y - pointerY
-          const d2 = rx * rx + ry * ry
-          if (d2 < windReachSq * 0.72 && d2 > 0.1) {
+          const gx = pointerX - x
+          const gy = pointerY - y
+          const d2 = gx * gx + gy * gy
+          if (d2 < titleReachSq && d2 > 0.1) {
             const d = Math.sqrt(d2)
-            const wgt = 1 - d / (windReach * 0.85)
-            vx += (ptrVX * 0.12 + (rx / d) * 0.85) * wgt * wgt * step
-            vy += (ptrVY * 0.12 + (ry / d) * 0.85) * wgt * wgt * step
-            flash = wgt * 0.35
+            const wgt = 1 - d / titleReach
+            const w2 = wgt * wgt
+            const nx = gx / d
+            const ny = gy / d
+            const pull = (d > 14 * scale ? 0.52 : -0.35) * gravWeight * w2 * scale
+            const blast = Math.min(3.6, uSpeed * 0.19) * impactRegime * w2 * scale
+            vx += (nx * pull - nx * blast + ptrVX * 0.12 * impactRegime * w2) * step
+            vy += (ny * pull - ny * blast + ptrVY * 0.12 * impactRegime * w2) * step
+            flash = wgt * (0.28 + impactRegime * 0.35)
           }
         }
         for (let p = 0; p < activePulses; p++) {
