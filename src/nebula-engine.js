@@ -574,8 +574,8 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
   }
 
   const rebuild = () => {
-    cssW = window.innerWidth
-    cssH = window.innerHeight
+    cssW = document.documentElement.clientWidth || window.innerWidth
+    cssH = document.documentElement.clientHeight || window.innerHeight
     scale = Math.min(Math.max(1, window.devicePixelRatio || 1), Math.sqrt(MAX_BUFFER_PIXELS / Math.max(1, cssW * cssH)))
     w = Math.max(1, Math.round(cssW * scale))
     h = Math.max(1, Math.round(cssH * scale))
@@ -1013,7 +1013,9 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
     if (resizeTimer !== null) window.clearTimeout(resizeTimer)
     resizeTimer = window.setTimeout(() => {
       resizeTimer = null
-      if (window.innerWidth !== cssW || Math.abs(window.innerHeight - cssH) > 120) rebuild()
+      const nextW = document.documentElement.clientWidth || window.innerWidth
+      const nextH = document.documentElement.clientHeight || window.innerHeight
+      if (nextW !== cssW || Math.abs(nextH - cssH) > 120) rebuild()
     }, 120)
   }
   const onPointerMove = (e) => {
