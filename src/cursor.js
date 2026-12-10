@@ -21,7 +21,7 @@ const HISTORY_MS = 320
 const STORAGE_KEY = 'shiyun-cursor-shape-v5'
 
 export const CURSOR_SHAPES = [
-  { id: 'star', glyph: '✦', label: '极细星芒' },
+  { id: 'star', glyph: '✦', label: '像素星芒' },
   { id: 'craft', glyph: '▲', label: '航天器' },
   { id: 'mass', glyph: '·', label: '质点' },
   { id: 'droplet', glyph: '◈', label: '三体水滴' },
@@ -149,22 +149,23 @@ function buildDropletOrigins() {
   return out
 }
 
-// 2. Razor-Thin Hairline Celestial Starburst ✦ (zero-bloat 0.65-0.9px needle filaments)
+// 2. Crisp Fine-Pixel Starburst ✦ (integer-snapped 1.5px micro-pixel grid)
+const PIXEL_STEP = 1.5
 function buildStarOrigins() {
   const out = []
-  // 5 ultra-tight pinpoint core grains right at (0, 0)
-  for (let i = 0; i < ANCHOR_OFFSETS.length; i++) {
-    out.push({
-      x: ANCHOR_OFFSETS[i][0] * 0.45,
-      y: ANCHOR_OFFSETS[i][1] * 0.45,
-      r: 0.02,
-      zone: 'core',
-      alpha: i === 0 ? 1.0 : 0.72,
-      size: i === 0 ? 0.96 : 0.72,
-    })
+  const pushCell = (gx, gy, r, zone, alpha, size = PIXEL_STEP) => {
+    out.push({ x: gx * PIXEL_STEP, y: gy * PIXEL_STEP, r, zone, alpha, size })
   }
-  // 4 razor-thin primary cardinal needles (24 grains per arm, strictly collinear 1px hairline!)
-  const armPoints = 24
+
+  // 5-cell pinpoint pixel core cross at (0,0) and (±1,0),(0,±1)
+  pushCell(0, 0, 0.01, 'core', 1.0, PIXEL_STEP)
+  pushCell(1, 0, 0.04, 'core', 0.88, PIXEL_STEP)
+  pushCell(-1, 0, 0.04, 'core', 0.88, PIXEL_STEP)
+  pushCell(0, 1, 0.04, 'core', 0.88, PIXEL_STEP)
+  pushCell(0, -1, 0.04, 'core', 0.88, PIXEL_STEP)
+
+  // 4 stepped 1-pixel-wide cardinal arms (cells 2..9 -> crisp 13.5px needle arms!)
+  const armCells = 8
   const dirs = [
     [1, 0],
     [-1, 0],
@@ -173,37 +174,37 @@ function buildStarOrigins() {
   ]
   for (let d = 0; d < 4; d++) {
     const [dx, dy] = dirs[d]
-    const px = -dy
-    const py = dx
-    for (let s = 1; s <= armPoints; s++) {
-      const t = s / armPoints
-      const dist = 0.9 + Math.pow(t, 1.08) * 11.8
-      // Whisper-thin base taper only for innermost 12%, zero lateral spread along needle!
-      const side = t < 0.14 ? (hash(d * 100 + s * 7) - 0.5) * 0.45 * (1 - t / 0.14) : 0
-      const falloff = Math.pow(1 - t * 0.92, 1.75)
-      out.push({
-        x: dx * dist + px * side,
-        y: dy * dist + py * side,
-        r: t,
-        zone: t > 0.68 ? 'tip' : 'needle',
-        alpha: 0.86 * falloff,
-        size: t < 0.25 ? 0.76 : 0.66,
-      })
+    for (let s = 2; s <= armCells + 1; s++) {
+      const t = (s - 1) / armCells
+      const alpha = 0.84 * Math.pow(1 - t * 0.86, 1.55)
+      pushCell(dx * s, dy * s, t, t > 0.65 ? 'tip' : 'needle', alpha, t > 0.7 ? 1.25 : PIXEL_STEP)
     }
   }
-  // 4 ultra-fine short diagonal diffraction whiskers (remaining 27 grains)
-  const remaining = PARTICLE_COUNT - out.length
-  for (let i = 0; i < remaining; i++) {
-    const ang = ((i % 4) * 0.5 + 0.25) * Math.PI
-    const t = ((Math.floor(i / 4) + 1) / (Math.ceil(remaining / 4) + 1))
-    const dist = 1.0 + Math.pow(t, 1.1) * 3.8
+
+  // 8 crisp diagonal pixel corner sparkles at (±1,±1) and (±2,±2)
+  const diags = [
+    [1, 1],
+    [-1, 1],
+    [1, -1],
+    [-1, -1],
+  ]
+  for (const [dx, dy] of diags) {
+    pushCell(dx, dy, 0.14, 'spur', 0.56, PIXEL_STEP)
+    pushCell(dx * 2, dy * 2, 0.34, 'spur', 0.28, 1.25)
+  }
+
+  // Fill remaining slots up to PARTICLE_COUNT with fine pixel-grid trailing echoes along the star
+  const baseLen = out.length
+  while (out.length < PARTICLE_COUNT) {
+    const src = out[out.length % baseLen]
+    const layer = Math.floor(out.length / baseLen)
     out.push({
-      x: Math.cos(ang) * dist,
-      y: Math.sin(ang) * dist,
-      r: 0.16 + t * 0.28,
-      zone: 'spur',
-      alpha: 0.42 * Math.pow(1 - t * 0.9, 1.6),
-      size: 0.62,
+      x: src.x,
+      y: src.y,
+      r: Math.min(1, src.r + layer * 0.28),
+      zone: 'echo',
+      alpha: src.alpha * (layer === 1 ? 0.34 : 0.16),
+      size: 1.25,
     })
   }
   return out
@@ -620,7 +621,10 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
       const fade = Math.sin(clamp01(capLife[i]) * Math.PI)
       ctx.fillStyle = capWarm[i] ? fieldTint : ink
       ctx.globalAlpha = fade * (isLight ? 0.62 : 0.78)
-      ctx.fillRect(cx, cy, capSize[i], capSize[i])
+      const pxSnap = shapeId === 'star' ? Math.round(cx / PIXEL_STEP) * PIXEL_STEP : cx
+      const pySnap = shapeId === 'star' ? Math.round(cy / PIXEL_STEP) * PIXEL_STEP : cy
+      const ps = shapeId === 'star' ? PIXEL_STEP : capSize[i]
+      ctx.fillRect(pxSnap, pySnap, ps, ps)
     }
 
     if (visible) {
@@ -752,17 +756,25 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
 
         let drawSize = p.size
         if (shapeId === 'star') {
-          drawSize = tgt.size || 0.68
-          if (freeFactor > 0.32 && i % 2 === 0) {
+          drawSize = tgt.size || PIXEL_STEP
+          // Echo pixels only appear subtly while moving (crisp stepped pixel motion trail!)
+          if (tgt.zone === 'echo') {
+            const trailVis = Math.min(1, moveSpeed * 1.4)
+            if (trailVis < 0.06) continue
             ctx.fillStyle = fieldTint
-            ctx.globalAlpha = Math.min(0.92, ((tgt.alpha || 0.5) + 0.28) * shimmer) * pressOpacity
+            ctx.globalAlpha = (tgt.alpha || 0.25) * trailVis * shimmer * pressOpacity
           } else if (tgt.zone === 'core') {
-            ctx.fillStyle = p.anchor && disruption > 0.35 ? fieldTint : ink
-            ctx.globalAlpha = Math.min(1, (tgt.alpha || 0.9) * Math.max(0.35, pressOpacity))
+            ctx.fillStyle = hoverBlend > 0.35 ? accent : ink
+            ctx.globalAlpha = Math.min(1, (tgt.alpha || 0.95) * Math.max(0.35, pressOpacity))
           } else {
             ctx.fillStyle = hoverBlend > 0.3 && tgt.zone === 'spur' ? accent : tgt.zone === 'tip' ? fieldTint : ink
-            ctx.globalAlpha = Math.min(1, (tgt.alpha || 0.5) * (0.78 + 0.22 * shimmer) * (1 + hoverBlend * 0.28)) * pressOpacity
+            ctx.globalAlpha = Math.min(1, (tgt.alpha || 0.5) * (0.82 + 0.18 * shimmer) * (1 + hoverBlend * 0.24)) * pressOpacity
           }
+          // Snap strictly to fine 1.5px pixel grid for razor-crisp pixel-art aesthetic!
+          const sx = Math.round(drawX / PIXEL_STEP) * PIXEL_STEP
+          const sy = Math.round(drawY / PIXEL_STEP) * PIXEL_STEP
+          ctx.fillRect(sx, sy, drawSize, drawSize)
+          continue
         } else if (shapeId === 'craft') {
           if (freeFactor > 0.32 && (i % 3 === 0 || tgt.zone === 'wing' || tgt.zone === 'thruster')) {
             ctx.fillStyle = i % 2 === 0 ? fieldTint : ink
