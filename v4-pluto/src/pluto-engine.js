@@ -155,15 +155,6 @@ function renderPlutoShell(target, size, cx, cy, radius, isBacklit, palette) {
         continue
       }
 
-      const edgePx = (1 - dist) * radius
-      if (edgePx < 1.2 && (isBacklit || dx * lx + dy * ly > 0.04)) {
-        target[idx] = palette.hazeBright[0]
-        target[idx + 1] = palette.hazeBright[1]
-        target[idx + 2] = palette.hazeBright[2]
-        target[idx + 3] = 85
-        continue
-      }
-
       target[idx] = palette.disc[0]
       target[idx + 1] = palette.disc[1]
       target[idx + 2] = palette.disc[2]
