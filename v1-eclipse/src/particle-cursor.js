@@ -15,13 +15,13 @@
 
 const PARTICLE_COUNT = 128
 const CAPTURED_SLOTS = 140
-const TRAIL_MS = 180
+const TRAIL_MS = 145
 const MASS_TRAIL_MS = 300
 const HISTORY_MS = 320
 const STORAGE_KEY = 'shiyun-cursor-shape-v5'
 
 export const CURSOR_SHAPES = [
-  { id: 'star', glyph: '✦', label: '像素星芒' },
+  { id: 'star', glyph: '✦', label: '极细星芒' },
   { id: 'craft', glyph: '▲', label: '航天器' },
   { id: 'mass', glyph: '·', label: '质点' },
   { id: 'droplet', glyph: '◈', label: '三体水滴' },
@@ -149,41 +149,64 @@ function buildDropletOrigins() {
   return out
 }
 
-// 2. blog44-Style Rasterized Pixel-Matrix Starburst ✦
-// Scans a slender concave 4-point star on a regular 1.45px pixel grid (just like blog44's
-// 1.6px arrow scanline fill), rendered at integer Math.round(x,y) with per-pixel shimmer
-// and radial outer-pixel trail lag.
+// 2. Razor-Thin Hairline Celestial Starburst ✦ (zero-bloat 0.65-0.9px needle filaments)
 function buildStarOrigins() {
-  const step = 1.45
-  const maxCell = 9 // 9 * 1.45 = 13.05px sharp 4-point tips passing directly through (0, 0)
-  const R = maxCell * step
-  const raw = []
-  for (let gy = -maxCell; gy <= maxCell; gy++) {
-    for (let gx = -maxCell; gx <= maxCell; gx++) {
-      const x = gx * step
-      const y = gy * step
-      const nx = Math.abs(x) / R
-      const ny = Math.abs(y) / R
-      // Slender concave 4-point star (|x/R|^0.54 + |y/R|^0.54 <= 1.001)
-      if (Math.pow(nx, 0.54) + Math.pow(ny, 0.54) <= 1.001) {
-        const dist = Math.hypot(x, y)
-        raw.push({ x, y, dist })
-      }
+  const out = []
+  // 5 ultra-tight pinpoint core grains right at (0, 0)
+  for (let i = 0; i < ANCHOR_OFFSETS.length; i++) {
+    out.push({
+      x: ANCHOR_OFFSETS[i][0] * 0.45,
+      y: ANCHOR_OFFSETS[i][1] * 0.45,
+      r: 0.02,
+      zone: 'core',
+      alpha: i === 0 ? 1.0 : 0.72,
+      size: i === 0 ? 0.96 : 0.72,
+    })
+  }
+  // 4 razor-thin primary cardinal needles (24 grains per arm, strictly collinear 1px hairline!)
+  const armPoints = 24
+  const dirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ]
+  for (let d = 0; d < 4; d++) {
+    const [dx, dy] = dirs[d]
+    const px = -dy
+    const py = dx
+    for (let s = 1; s <= armPoints; s++) {
+      const t = s / armPoints
+      const dist = 0.9 + Math.pow(t, 1.08) * 11.8
+      // Whisper-thin base taper only for innermost 12%, zero lateral spread along needle!
+      const side = t < 0.14 ? (hash(d * 100 + s * 7) - 0.5) * 0.45 * (1 - t / 0.14) : 0
+      const falloff = Math.pow(1 - t * 0.92, 1.75)
+      out.push({
+        x: dx * dist + px * side,
+        y: dy * dist + py * side,
+        r: t,
+        zone: t > 0.68 ? 'tip' : 'needle',
+        alpha: 0.86 * falloff,
+        size: t < 0.25 ? 0.76 : 0.66,
+      })
     }
   }
-  // Sort center-first so indices 0..4 are the pinpoint hotspot anchor cluster
-  raw.sort((a, b) => a.dist - b.dist)
-  return Array.from({ length: PARTICLE_COUNT }, (_, i) => {
-    const pt = raw[Math.min(raw.length - 1, Math.floor((i / PARTICLE_COUNT) * raw.length))]
-    const r = Math.min(1, pt.dist / R)
-    return {
-      x: pt.x,
-      y: pt.y,
-      r,
-      zone: i < 5 ? 'core' : 'pixel',
-      size: i % 9 === 0 ? 1.55 : 1.25,
-    }
-  })
+  // 4 ultra-fine short diagonal diffraction whiskers (remaining 27 grains)
+  const remaining = PARTICLE_COUNT - out.length
+  for (let i = 0; i < remaining; i++) {
+    const ang = ((i % 4) * 0.5 + 0.25) * Math.PI
+    const t = ((Math.floor(i / 4) + 1) / (Math.ceil(remaining / 4) + 1))
+    const dist = 1.0 + Math.pow(t, 1.1) * 3.8
+    out.push({
+      x: Math.cos(ang) * dist,
+      y: Math.sin(ang) * dist,
+      r: 0.16 + t * 0.28,
+      zone: 'spur',
+      alpha: 0.42 * Math.pow(1 - t * 0.9, 1.6),
+      size: 0.62,
+    })
+  }
+  return out
 }
 
 // 3. Slender Orbiting Binary Star ◌
@@ -597,8 +620,7 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
       const fade = Math.sin(clamp01(capLife[i]) * Math.PI)
       ctx.fillStyle = capWarm[i] ? fieldTint : ink
       ctx.globalAlpha = fade * (isLight ? 0.62 : 0.78)
-      const ps = shapeId === 'star' ? 1.35 : capSize[i]
-      ctx.fillRect(Math.round(cx), Math.round(cy), ps, ps)
+      ctx.fillRect(cx, cy, capSize[i], capSize[i])
     }
 
     if (visible) {
@@ -730,13 +752,17 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
 
         let drawSize = p.size
         if (shapeId === 'star') {
-          // Exact blog44 pixel-matrix rendering: integer Math.round(x, y), independent shimmer,
-          // crisp 1.25/1.55px micro-squares, and radial outer-pixel trail lag!
-          drawSize = tgt.size || 1.25
-          ctx.fillStyle = pressed && p.anchor ? accent : ink
-          ctx.globalAlpha = pressed && p.anchor ? 0.6 + shimmer * 0.4 : shimmer * pressOpacity
-          ctx.fillRect(Math.round(drawX), Math.round(drawY), drawSize, drawSize)
-          continue
+          drawSize = tgt.size || 0.68
+          if (freeFactor > 0.32 && i % 2 === 0) {
+            ctx.fillStyle = fieldTint
+            ctx.globalAlpha = Math.min(0.92, ((tgt.alpha || 0.5) + 0.28) * shimmer) * pressOpacity
+          } else if (tgt.zone === 'core') {
+            ctx.fillStyle = p.anchor && disruption > 0.35 ? fieldTint : ink
+            ctx.globalAlpha = Math.min(1, (tgt.alpha || 0.9) * Math.max(0.35, pressOpacity))
+          } else {
+            ctx.fillStyle = hoverBlend > 0.3 && tgt.zone === 'spur' ? accent : tgt.zone === 'tip' ? fieldTint : ink
+            ctx.globalAlpha = Math.min(1, (tgt.alpha || 0.5) * (0.78 + 0.22 * shimmer) * (1 + hoverBlend * 0.28)) * pressOpacity
+          }
         } else if (shapeId === 'craft') {
           if (freeFactor > 0.32 && (i % 3 === 0 || tgt.zone === 'wing' || tgt.zone === 'thruster')) {
             ctx.fillStyle = i % 2 === 0 ? fieldTint : ink
