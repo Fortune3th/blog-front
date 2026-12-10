@@ -873,7 +873,7 @@ export function createEclipseScene({
     const dissolve = smoothstep(0.04, 0.78, scroll)
     const pointerReach = POINTER_RADIUS * scale
     const pointerActive = dt > 0 && pointerX > -1e4
-    const speedBoost = 1 + excited * 2.6
+    const speedBoost = 1
 
     // Collect live wind waves
     let activeCount = 0
