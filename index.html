@@ -110,6 +110,29 @@
       </div>
     </div>
 
-    <script type="module" src="./src/app.js"></script>
+    <script type="module" src="./src/app.js?v=12"></script>
+    <script>
+      if (/\/v1-eclipse\//.test(location.pathname)) {
+        const nav = document.createElement('nav')
+        nav.setAttribute('aria-label', 'Switch preview edition')
+        nav.style.cssText =
+          'position:fixed;top:1.1rem;left:50%;transform:translateX(-50%);z-index:40;display:inline-flex;gap:2px;padding:3px;border:1px solid rgba(255,255,255,0.12);border-radius:999px;background:rgba(10,10,13,0.78);backdrop-filter:blur(12px);font:10.5px/1 var(--font-mono,monospace);letter-spacing:0.1em;opacity:0.75;'
+        ;[
+          ['/v1-eclipse/', '01 ECLIPSE', true],
+          ['/v2-nebula/', '02 NEBULA', false],
+          ['/v3-blackhole/', '03 HORIZON', false],
+          ['/v4-pluto/', '04 PLUTO', false],
+        ].forEach(([href, label, cur]) => {
+          const a = document.createElement('a')
+          a.href = href
+          a.textContent = label
+          a.style.cssText =
+            'padding:5px 10px;border-radius:999px;text-decoration:none;color:' +
+            (cur ? '#f5efe4;background:rgba(232,181,102,0.22)' : '#8a857d')
+          nav.appendChild(a)
+        })
+        document.body.appendChild(nav)
+      }
+    </script>
   </body>
 </html>
