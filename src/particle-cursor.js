@@ -4,9 +4,17 @@
 //                   mirror teardrop with sharp needle tail & faint blue tail glow)
 //   2. 'star'    ✦  Needle-thin 4-point celestial star
 //   3. 'binary'  ◌  Pinpoint primary star + slender orbiting companion & dust
+//
+// Two-Way Astrophysical Coupling (window.__COSMIC_FIELD__):
+//   - Plunging through a nebula / galaxy / accretion disk subjects the cursor to
+//     Roche tidal shear & gas ram-pressure stripping: its 124 hull particles
+//     break out of strong-interaction lock into world-space Newtonian trajectories
+//     pulled by the galaxy's gravity & orbital swirl, shedding captured stardust,
+//     then self-gravitationally re-condensing once back in quiet space.
 // ============================================================================
 
 const PARTICLE_COUNT = 128
+const CAPTURED_SLOTS = 140
 const TRAIL_MS = 145
 const STORAGE_KEY = 'shiyun-cursor-shape-v2'
 
@@ -31,22 +39,22 @@ function hash(v) {
   return ((t ^ (t >>> 16)) >>> 0) / 4294967296
 }
 
+function clamp01(x) {
+  return x < 0 ? 0 : x > 1 ? 1 : x
+}
+
 // 1. Three-Body Strong-Interaction Droplet ◈
-// Local coords: nose dome at (0, 0), sleek mirror body & razor needle tail along -X!
 function buildDropletOrigins() {
   const out = []
-  // 5 pinpoint nose-lock anchor grains right at the leading edge
   for (let i = 0; i < ANCHOR_OFFSETS.length; i++) {
     out.push({ x: ANCHOR_OFFSETS[i][0] * 0.7 - 1.2, y: ANCHOR_OFFSETS[i][1] * 0.7, r: 0.04, zone: 'nose' })
   }
 
-  const L = 19.5 // sleek aerodynamic length
+  const L = 19.5
   const widthAt = (u) => {
-    // Classic smooth teardrop profile: round parabolic dome at u=0, razor needle at u=1
     return 4.55 * Math.sqrt(Math.max(0, u)) * Math.pow(Math.max(0, 1 - u), 1.48) * 1.95
   }
 
-  // Crisp mirror-chrome upper & lower boundary contour (56 grains)
   const rimPairs = 28
   for (let k = 0; k < rimPairs; k++) {
     const u = Math.pow((k + 0.5) / rimPairs, 1.05)
@@ -56,7 +64,6 @@ function buildDropletOrigins() {
     out.push({ x, y: hw, r: u, zone: u > 0.76 ? 'tail' : 'rim' })
   }
 
-  // Curved mirror specular highlight streak along upper-flank (24 grains — liquid mercury feel!)
   for (let k = 0; k < 24; k++) {
     const u = 0.08 + (k / 24) * 0.62
     const x = -u * L
@@ -64,16 +71,13 @@ function buildDropletOrigins() {
     out.push({ x, y: -hw * 0.42 + (hash(k * 7) - 0.5) * 0.45, r: u * 0.85, zone: 'specular' })
   }
 
-  // Subtle metallic interior body stipple + faint blue tail-propulsion halo
   const remaining = PARTICLE_COUNT - out.length
   for (let i = 0; i < remaining; i++) {
     if (i < 16) {
-      // Faint blue strong-interaction halo right around the razor needle tail!
       const u = 0.82 + hash(i * 19 + 1) * 0.34
       const spread = (hash(i * 19 + 2) - 0.5) * (u > 1 ? 2.4 : 1.6)
       out.push({ x: -u * L, y: spread, r: Math.min(1, u), zone: 'propulsion' })
     } else {
-      // Delicate interior chrome shading
       const u = 0.06 + Math.pow(hash(i * 13 + 3), 0.9) * 0.74
       const hw = widthAt(u)
       const y = (hash(i * 13 + 4) * 2 - 1) * hw * 0.82
@@ -164,33 +168,59 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
 
   let frame = null
   let visible = false
+  let worldInitialized = false
   let pressed = false
   let hoveringInteractive = false
   let hoverBlend = 0
   let pressOpacity = 1
   let pointer = { x: -80, y: -80 }
   let prevPtr = { x: -80, y: -80 }
-  let dropletAngle = -Math.PI * 0.72 // resting top-left probe heading
+  let ptrVelX = 0
+  let ptrVelY = 0
+  let dropletAngle = -Math.PI * 0.72
   let targetAngle = dropletAngle
   let moveSpeed = 0
+  let disruption = 0 // [0..1] gravitational tidal & ram-pressure breakup intensity
+  let prevDisrupt = 0
   let prevTime = null
   let reform = 1
   let disposed = false
   const bursts = []
   const history = []
 
+  // Pool of stripped cursor stardust captured by the galaxy/nebula gravity well
+  const capX = new Float32Array(CAPTURED_SLOTS)
+  const capY = new Float32Array(CAPTURED_SLOTS)
+  const capVX = new Float32Array(CAPTURED_SLOTS)
+  const capVY = new Float32Array(CAPTURED_SLOTS)
+  const capLife = new Float32Array(CAPTURED_SLOTS).fill(1)
+  const capRate = new Float32Array(CAPTURED_SLOTS)
+  const capSize = new Float32Array(CAPTURED_SLOTS)
+  const capWarm = new Uint8Array(CAPTURED_SLOTS)
+  let capNext = 0
+  let capCarry = 0
+
   const particles = Array.from({ length: PARTICLE_COUNT }, (_, i) => {
     const o = DROPLET_ORIGINS[i]
+    // Outer tail/rim strips first under tidal gravity; nose resists longest
+    const stripBias = i < 4 ? 99 : 0.08 + (1 - o.r) * 0.42 + hash(i * 31 + 7) * 0.22
     return {
       x: o.x,
       y: o.y,
       vx: 0,
       vy: 0,
-      size: i < 5 ? 1.05 : i % 9 === 0 ? 1.0 : 0.82,
+      wx: -80,
+      wy: -80,
+      wvx: 0,
+      wvy: 0,
+       detached: false,
+      stripBias,
+      scatterAng: hash(i * 43 + 11) * Math.PI * 2,
+      size: i < 5 ? 1.05 : i % 9 === 0 ? 1.0 : 0.84,
       phase: i * 0.77,
       rx: -80,
       ry: -80,
-      anchor: i < ANCHOR_OFFSETS.length ? { x: ANCHOR_OFFSETS[i][0], y: ANCHOR_OFFSETS[i][1] } : null,
+      anchor: i < 4 ? { x: ANCHOR_OFFSETS[i][0], y: ANCHOR_OFFSETS[i][1] } : null,
     }
   })
 
@@ -211,6 +241,7 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
       pressed = false
       pressOpacity = 1
       reform = 1
+      disruption = 0
       bursts.length = 0
       canvas.style.opacity = '0'
       return
@@ -226,10 +257,17 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
       const dx = nx - prevPtr.x
       const dy = ny - prevPtr.y
       const dist = Math.hypot(dx, dy)
+      if (dist > 180) history.length = 0
+      if (dist > 0.1) {
+        const capped = Math.min(dist, 44)
+        const ux = dx / dist
+        const uy = dy / dist
+        ptrVelX = ptrVelX * 0.55 + ux * capped * 0.45
+        ptrVelY = ptrVelY * 0.55 + uy * capped * 0.45
+      }
       if (dist > 1.8) {
-        // Droplet turns sharply along flight vector!
         targetAngle = Math.atan2(dy, dx)
-        moveSpeed = Math.min(1, moveSpeed * 0.65 + dist * 0.04)
+        moveSpeed = Math.min(1.4, moveSpeed * 0.68 + Math.min(dist, 44) * 0.042)
       }
     }
     prevPtr = { x: nx, y: ny }
@@ -291,9 +329,8 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
   const targetFor = (i, time, hb) => {
     if (shapeId === 'droplet') {
       const base = DROPLET_ORIGINS[i]
-      // Slight aerodynamic elongation when cruising fast; crisp tighten on link hover
-      const stretchX = 1 + moveSpeed * 0.16 - hb * 0.08
-      const stretchY = 1 - moveSpeed * 0.08 + hb * 0.06
+      const stretchX = 1 + Math.min(1, moveSpeed) * 0.16 - hb * 0.08
+      const stretchY = 1 - Math.min(1, moveSpeed) * 0.08 + hb * 0.06
       const lx = base.x * stretchX
       const ly = base.y * stretchY
       const c = Math.cos(dropletAngle)
@@ -335,15 +372,17 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
       return
     }
     frame = requestAnimationFrame(render)
-    const fs = prevTime ? Math.min(2.5, Math.max(0.5, (time - prevTime) / 16.67)) : 1
+    const dt = prevTime ? Math.min(42, Math.max(8, time - prevTime)) : 16.67
+    const fs = dt / 16.67
     prevTime = time
     canvas.style.opacity = visible ? '1' : '0'
 
     ctx.clearRect(0, 0, window.innerWidth, window.innerHeight)
 
     hoverBlend += ((hoveringInteractive ? 1 : 0) - hoverBlend) * Math.min(1, 0.14 * fs)
-    moveSpeed *= Math.pow(0.9, fs)
-    // Crisp strong-interaction hairpin turn response
+    moveSpeed *= Math.pow(0.89, fs)
+    ptrVelX *= Math.pow(0.84, fs)
+    ptrVelY *= Math.pow(0.84, fs)
     dropletAngle += shortestAngleDiff(dropletAngle, targetAngle) * Math.min(1, 0.24 * fs)
     pressOpacity += ((pressed ? 0 : 1) - pressOpacity) * (pressed ? 0.06 : 0.095)
     if (!pressed && reform < 1) reform = Math.min(1, reform + 0.08 * fs)
@@ -354,6 +393,54 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
     const isLight = document.documentElement.dataset.theme === 'light'
     const blueGlow = isLight ? '#2c6aa8' : '#7ec8ff'
 
+    // Read unified cosmic physical field (M57 Nebula / Gargantua Black Hole / Pluto Kuiper System)
+    const field = window.__COSMIC_FIELD__
+    const bh = window.__BLACKHOLE_HORIZON__
+    let fieldDensity = 0
+    let fieldTidal = 0
+    let fieldCX = window.innerWidth * 0.4
+    let fieldCY = window.innerHeight * 0.45
+    let fieldR = 180
+    let fieldSpin = 1
+    let flowX = 0
+    let flowY = 0
+    let fieldTint = blueGlow
+
+    if (field && field.r > 0) {
+      fieldCX = field.cx
+      fieldCY = field.cy
+      fieldR = field.r
+      fieldDensity = field.density || 0
+      fieldTidal = field.tidal || 0
+      fieldSpin = field.spin || 1
+      flowX = field.flowX || 0
+      flowY = field.flowY || 0
+      if (field.tint) fieldTint = field.tint
+    } else if (bh && bh.r > 0) {
+      fieldCX = bh.x
+      fieldCY = bh.y
+      fieldR = bh.r
+      const bDist = Math.hypot(bh.x - pointer.x, bh.y - pointer.y)
+      if (bDist < bh.r * 2.1) {
+        fieldTidal = Math.pow(Math.max(0, 1 - bDist / (bh.r * 2.1)), 1.25)
+        fieldDensity = fieldTidal * 0.85
+      }
+    }
+
+    // Compute gravitational tidal + ram-pressure breakup intensity!
+    // Hovering inside a dense galaxy ring gently loosens & tidally stretches the cursor;
+    // sweeping/plunging through the galaxy dramatically shatters it into free-flying particles!
+    const ptrSpd = Math.hypot(ptrVelX, ptrVelY)
+    const ramStress = fieldDensity * (0.42 + Math.min(2.2, ptrSpd * 0.095))
+    const rawDisrupt = clamp01(Math.max(fieldTidal * 0.92, ramStress) * (1 - hoverBlend * 0.5))
+    // Fast tidal breakup on impact; organic self-gravitating re-condensation after exiting!
+    const dRate = rawDisrupt > disruption ? Math.min(1, 0.26 * fs) : Math.min(1, 0.052 * fs)
+    prevDisrupt = disruption
+    disruption += (rawDisrupt - disruption) * dRate
+    if (disruption < 0.004) disruption = 0
+    const disruptImpulse = Math.max(0, disruption - prevDisrupt)
+
+    // Render click-release bursts
     for (let i = bursts.length - 1; i >= 0; i--) {
       const b = bursts[i]
       b.opacity *= 0.94
@@ -372,35 +459,164 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
       }
     }
 
+    // Update & render detached cursor stardust captured by the galaxy's gravitational well!
+    const capDrag = Math.pow(0.976, fs)
+    for (let i = 0; i < CAPTURED_SLOTS; i++) {
+      const life = capLife[i]
+      if (life >= 1) continue
+      let cx = capX[i]
+      let cy = capY[i]
+      let vx = capVX[i]
+      let vy = capVY[i]
+
+      // Real Newtonian pull + orbital swirl around the celestial center of mass!
+      const gdx = fieldCX - cx
+      const gdy = fieldCY - cy
+      const gd2 = gdx * gdx + gdy * gdy
+      const gd = Math.sqrt(gd2) || 1
+      const soft = fieldR * 0.35
+      const gPull = ((fieldR * 2.2) / (gd2 + soft * soft)) * gd * 0.28 * fs
+      const gx = gdx / gd
+      const gy = gdy / gd
+      // Inward gravity + tangential orbital capture
+      vx = (vx + (gx * gPull - gy * gPull * 0.65 * fieldSpin) + flowX * 0.025 * fs) * capDrag
+      vy = (vy + (gy * gPull + gx * gPull * 0.65 * fieldSpin) + flowY * 0.025 * fs) * capDrag
+
+      cx += vx * fs
+      cy += vy * fs
+      capX[i] = cx
+      capY[i] = cy
+      capVX[i] = vx
+      capVY[i] = vy
+      capLife[i] = life + capRate[i] * dt
+
+      const fade = Math.sin(clamp01(capLife[i]) * Math.PI)
+      ctx.fillStyle = capWarm[i] ? fieldTint : ink
+      ctx.globalAlpha = fade * (isLight ? 0.62 : 0.78)
+      ctx.fillRect(cx, cy, capSize[i], capSize[i])
+    }
+
     if (visible) {
       const morphPull = 1 - Math.pow(0.74, fs)
+      // Vector from cursor to galaxy center of mass
+      const cdx = fieldCX - pointer.x
+      const cdy = fieldCY - pointer.y
+      const cDist = Math.hypot(cdx, cdy) || 1
+      const gDirX = cdx / cDist
+      const gDirY = cdy / cDist
+      const gTanX = -gDirY * fieldSpin
+      const gTanY = gDirX * fieldSpin
+
       for (let i = 0; i < PARTICLE_COUNT; i++) {
         const p = particles[i]
         const tgt = targetFor(i, time, hoverBlend)
+
+        if (!worldInitialized) {
+          p.x = tgt.x
+          p.y = tgt.y
+          p.wx = pointer.x + tgt.x
+          p.wy = pointer.y + tgt.y
+          p.wvx = 0
+          p.wvy = 0
+        }
+
         let drawX
         let drawY
+        let freeFactor = 0
 
         if (pressed && p.anchor) {
           const pull = 1 - Math.pow(0.65, fs)
           p.x += (p.anchor.x - p.x) * pull
           p.y += (p.anchor.y - p.y) * pull
-          drawX = pointer.x + p.x
-          drawY = pointer.y + p.y
+          drawX = p.wx = pointer.x + p.x
+          drawY = p.wy = pointer.y + p.y
         } else if (pressed) {
           p.vx *= Math.pow(0.79, fs)
           p.vy *= Math.pow(0.79, fs)
           p.x += p.vx * fs
           p.y += p.vy * fs
-          drawX = pointer.x + p.x
-          drawY = pointer.y + p.y
+          drawX = p.wx = pointer.x + p.x
+          drawY = p.wy = pointer.y + p.y
         } else {
           const pull = reform < 1 ? 1 - Math.pow(0.84, fs) : morphPull
           p.x += (tgt.x - p.x) * pull
           p.y += (tgt.y - p.y) * pull
           const slow = Math.pow(Math.max(0, (tgt.lag - 0.16) / 0.84), 0.58)
           const tr = at(time - slow * TRAIL_MS)
-          drawX = tr.x + p.x
-          drawY = tr.y + p.y
+          const homeWX = tr.x + p.x
+          const homeWY = tr.y + p.y
+
+          // Determine how strongly this grain is stripped out of cursor lock into world space!
+          freeFactor = p.anchor ? 0 : clamp01((disruption - p.stripBias * 0.38) * 1.55)
+          const distFromHome = Math.hypot(homeWX - p.wx, homeWY - p.wy)
+
+          if (freeFactor <= 0.005 && !p.detached) {
+            // Crisp locked strong-interaction hull in quiet space
+            drawX = p.wx = homeWX
+            drawY = p.wy = homeWY
+            p.wvx = ptrVelX * 0.25
+            p.wvy = ptrVelY * 0.25
+          } else {
+            if (!p.detached) {
+              p.detached = true
+              p.wx = homeWX
+              p.wy = homeWY
+              // Initial inertial velocity as strong-interaction lock fractures
+              p.wvx = ptrVelX * 0.42
+              p.wvy = ptrVelY * 0.42
+            }
+
+            // 1. Weakened cursor self-gravity: shatters hull into a 45-110px gravitationally
+            //    sheared particle cloud co-moving along the trajectory, then re-condenses in quiet space!
+            p.wx += ptrVelX * 0.52 * freeFactor * fs
+            p.wy += ptrVelY * 0.52 * freeFactor * fs
+            const curDist = Math.hypot(homeWX - p.wx, homeWY - p.wy)
+            const outerTether = curDist > 34 ? Math.min(0.22, (curDist - 34) * 0.0028) : 0
+            const bindK = Math.min(0.48, (0.052 + outerTether + 0.32 * Math.pow(1 - freeFactor, 2.5)) * fs)
+            let ax = (homeWX - p.wx) * bindK
+            let ay = (homeWY - p.wy) * bindK
+
+            // 2. Galaxy Gravitational Pull + Roche Tidal Shear + Local Orbital Gas Flow!
+            if (freeFactor > 0.01) {
+              const pgdx = fieldCX - p.wx
+              const pgdy = fieldCY - p.wy
+              const pgd = Math.hypot(pgdx, pgdy) || 1
+              const pnx = pgdx / pgd
+              const pny = pgdy / pgd
+
+              // Differential Roche tidal force: pulls radial ends apart along gravity vector
+              const relX = p.wx - pointer.x
+              const relY = p.wy - pointer.y
+              const radialProj = relX * gDirX + relY * gDirY
+              const tidalForce = (0.18 + fieldTidal * 0.65) * freeFactor
+
+              // Net pull toward galaxy + orbital swirl + local filament flow
+              const gravPull = (0.28 + fieldDensity * 0.55 + fieldTidal * 0.85) * freeFactor
+              ax += (pnx * gravPull + gTanX * gravPull * 0.58 + gDirX * radialProj * 0.028 * tidalForce + flowX * 0.06 * freeFactor) * fs
+              ay += (pny * gravPull + gTanY * gravPull * 0.58 + gDirY * radialProj * 0.028 * tidalForce + flowY * 0.06 * freeFactor) * fs
+
+              // 3. Turbulent gas collision scatter when ploughing through dense nebula/disk!
+              const ang = p.scatterAng + Math.sin(time * 0.0032 + p.phase) * 1.4
+              const burst = (disruptImpulse * 9.2 + freeFactor * (0.36 + Math.min(1.08, ptrSpd * 0.048))) * (0.58 + tgt.lag * 0.82)
+              ax += Math.cos(ang) * burst * fs
+              ay += Math.sin(ang) * burst * fs
+            }
+
+            const damp = Math.pow(freeFactor > 0.15 ? 0.915 : 0.78, fs)
+            p.wvx = (p.wvx + ax) * damp
+            p.wvy = (p.wvy + ay) * damp
+            p.wx += p.wvx * fs
+            p.wy += p.wvy * fs
+
+            // Re-lock cleanly once particle has re-condensed onto its hull lattice site
+            if (freeFactor <= 0.005 && distFromHome < 0.75 && Math.hypot(p.wvx, p.wvy) < 0.6) {
+              p.detached = false
+              p.wx = homeWX
+              p.wy = homeWY
+            }
+            drawX = p.wx
+            drawY = p.wy
+          }
         }
 
         p.rx = drawX
@@ -408,26 +624,62 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
         const shimmer = 0.48 + (Math.sin(time * 0.004 + p.phase) + 1) * 0.22
 
         if (shapeId === 'droplet') {
-          if (tgt.zone === 'propulsion') {
+          if (freeFactor > 0.32 && (i % 3 === 0 || tgt.zone === 'rim' || tgt.zone === 'tail')) {
+            // Ionized stardust glow while scattered inside the galaxy's gravity field!
+            ctx.fillStyle = i % 2 === 0 ? fieldTint : ink
+            ctx.globalAlpha = (0.52 + 0.36 * shimmer) * pressOpacity
+          } else if (tgt.zone === 'propulsion') {
             ctx.fillStyle = blueGlow
-            ctx.globalAlpha = (0.22 + moveSpeed * 0.65 + hoverBlend * 0.25) * shimmer * pressOpacity
+            ctx.globalAlpha = (0.22 + Math.min(1, moveSpeed) * 0.65 + hoverBlend * 0.25) * shimmer * pressOpacity
           } else if (tgt.zone === 'specular' || tgt.zone === 'nose') {
-            ctx.fillStyle = ink
+            ctx.fillStyle = p.anchor && disruption > 0.35 ? fieldTint : ink
             ctx.globalAlpha = Math.min(1, (0.76 + hoverBlend * 0.22) * pressOpacity)
           } else if (tgt.zone === 'body') {
             ctx.fillStyle = ink
-            ctx.globalAlpha = 0.34 * shimmer * pressOpacity
+            ctx.globalAlpha = (0.34 + freeFactor * 0.28) * shimmer * pressOpacity
           } else {
             ctx.fillStyle = tgt.zone === 'tail' && moveSpeed > 0.2 ? blueGlow : ink
             ctx.globalAlpha = 0.72 * shimmer * pressOpacity
           }
         } else {
-          const isAccent = (pressed && p.anchor) || (shapeId === 'binary' && i >= 12 && i < 26) || (hoverBlend > 0.3 && i < 5)
-          ctx.fillStyle = isAccent ? accent : ink
+          const isAccent =
+            freeFactor > 0.38 && i % 2 === 0
+              ? true
+              : (pressed && p.anchor) || (shapeId === 'binary' && i >= 12 && i < 26) || (hoverBlend > 0.3 && i < 5)
+          ctx.fillStyle = isAccent ? (freeFactor > 0.38 ? fieldTint : accent) : ink
           ctx.globalAlpha = pressed && p.anchor ? 0.94 : shimmer * pressOpacity
         }
 
         ctx.fillRect(drawX, drawY, p.size, p.size)
+      }
+
+      worldInitialized = true
+
+      // Continuously strip detached stardust off the cursor while traversing dense galaxy gravity!
+      if (disruption > 0.16 && !pressed) {
+        capCarry += disruption * (0.45 + Math.min(2.4, ptrSpd * 0.11)) * fs
+        const spawnN = Math.min(7, Math.floor(capCarry))
+        capCarry -= spawnN
+        for (let s = 0; s < spawnN; s++) {
+          const srcIdx = 4 + (((time * 13 + s * 29 + capNext * 17) | 0) % (PARTICLE_COUNT - 4))
+          const src = particles[Math.abs(srcIdx) % PARTICLE_COUNT]
+          const slot = capNext
+          capNext = (capNext + 1) % CAPTURED_SLOTS
+
+          const r1 = hash((slot * 977 + (time | 0) * 19 + s * 37) >>> 0)
+          const r2 = hash((slot * 1453 + (time | 0) * 23 + s * 53) >>> 0)
+          const ang = r1 * Math.PI * 2
+          const spd = 0.55 + r2 * 1.95
+
+          capX[slot] = src.wx + (r1 - 0.5) * 3
+          capY[slot] = src.wy + (r2 - 0.5) * 3
+          capVX[slot] = src.wvx * 0.32 + Math.cos(ang) * spd + gDirX * 0.45 + gTanX * 0.65
+          capVY[slot] = src.wvy * 0.32 + Math.sin(ang) * spd + gDirY * 0.45 + gTanY * 0.65
+          capLife[slot] = 0
+          capRate[slot] = 1 / (760 + r2 * 980)
+          capSize[slot] = r1 > 0.65 ? 0.98 : 0.8
+          capWarm[slot] = r2 > 0.35 ? 1 : 0
+        }
       }
     }
     ctx.globalAlpha = 1
