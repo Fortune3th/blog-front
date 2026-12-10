@@ -831,10 +831,12 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
 
       worldInitialized = true
 
-      // Continuously strip detached stardust off the cursor while traversing dense galaxy gravity!
-      if (disruption > 0.16 && !pressed) {
-        capCarry += disruption * (0.45 + Math.min(2.4, ptrSpd * 0.11)) * fs
-        const spawnN = Math.min(7, Math.floor(capCarry))
+      // In the Black Hole gravity well, the intact cursor emits physical stardust particles captured by the horizon!
+      const isBlackHole = Boolean((field && field.kind === 'blackhole') || (bh && bh.r > 0))
+      const bhEmit = isBlackHole ? Math.max(fieldTidal, fieldDensity * 0.85) : 0
+      if (bhEmit > 0.12 && !pressed) {
+        capCarry += bhEmit * (0.95 + Math.min(2.6, ptrSpd * 0.12)) * fs
+        const spawnN = Math.min(8, Math.floor(capCarry))
         capCarry -= spawnN
         for (let s = 0; s < spawnN; s++) {
           const srcIdx = 4 + (((time * 13 + s * 29 + capNext * 17) | 0) % (PARTICLE_COUNT - 4))
@@ -845,16 +847,16 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
           const r1 = hash((slot * 977 + (time | 0) * 19 + s * 37) >>> 0)
           const r2 = hash((slot * 1453 + (time | 0) * 23 + s * 53) >>> 0)
           const ang = r1 * Math.PI * 2
-          const spd = 0.55 + r2 * 1.95
+          const spd = 0.65 + r2 * 2.15
 
           capX[slot] = src.wx + (r1 - 0.5) * 3
           capY[slot] = src.wy + (r2 - 0.5) * 3
-          capVX[slot] = src.wvx * 0.32 + Math.cos(ang) * spd + gDirX * 0.45 + gTanX * 0.65
-          capVY[slot] = src.wvy * 0.32 + Math.sin(ang) * spd + gDirY * 0.45 + gTanY * 0.65
+          capVX[slot] = ptrVelX * 0.18 + Math.cos(ang) * spd + gDirX * 0.75 + gTanX * 0.9
+          capVY[slot] = ptrVelY * 0.18 + Math.sin(ang) * spd + gDirY * 0.75 + gTanY * 0.9
           capLife[slot] = 0
-          capRate[slot] = 1 / (380 + r2 * 380)
-          capSize[slot] = r1 > 0.65 ? 0.98 : 0.8
-          capWarm[slot] = r2 > 0.35 ? 1 : 0
+          capRate[slot] = 1 / (460 + r2 * 440)
+          capSize[slot] = r1 > 0.62 ? 0.96 : 0.76
+          capWarm[slot] = r2 > 0.3 ? 1 : 0
         }
       }
     }
