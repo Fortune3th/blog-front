@@ -750,8 +750,8 @@ export function createEclipseScene({
   }
 
   const rebuild = () => {
-    cssWidth = window.innerWidth
-    cssHeight = window.innerHeight
+    cssWidth = document.documentElement.clientWidth || window.innerWidth
+    cssHeight = document.documentElement.clientHeight || window.innerHeight
     scale = Math.min(
       Math.max(1, window.devicePixelRatio || 1),
       Math.sqrt(MAX_BUFFER_PIXELS / Math.max(1, cssWidth * cssHeight))
@@ -1073,7 +1073,9 @@ export function createEclipseScene({
     resizeTimer = window.setTimeout(() => {
       resizeTimer = null
       // Ignore mobile address-bar jitter
-      if (window.innerWidth !== cssWidth || Math.abs(window.innerHeight - cssHeight) > 120) {
+      const nextW = document.documentElement.clientWidth || window.innerWidth
+      const nextH = document.documentElement.clientHeight || window.innerHeight
+      if (nextW !== cssWidth || Math.abs(nextH - cssHeight) > 120) {
         rebuild()
       }
     }, 120)

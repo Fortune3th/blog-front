@@ -156,11 +156,11 @@ function renderPlutoShell(target, size, cx, cy, radius, isBacklit, palette) {
       }
 
       const edgePx = (1 - dist) * radius
-      if (edgePx < 1.5 && (isBacklit || dx * lx + dy * ly > 0.04)) {
+      if (edgePx < 1.2 && (isBacklit || dx * lx + dy * ly > 0.04)) {
         target[idx] = palette.hazeBright[0]
         target[idx + 1] = palette.hazeBright[1]
         target[idx + 2] = palette.hazeBright[2]
-        target[idx + 3] = 145
+        target[idx + 3] = 85
         continue
       }
 
@@ -387,7 +387,7 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
     layers.orbSurface.width = spriteSize
     layers.orbSurface.height = spriteSize
     surfaceImage = new ImageData(spriteSize, spriteSize)
-    const innerR2 = (spriteRadius - 1.5) * (spriteRadius - 1.5)
+    const innerR2 = spriteRadius * spriteRadius
     const bucketOf = (t) => (hash(t ^ 0x85ebca6b) * SURFACE_BUCKETS) | 0
     const counts = new Int32Array(SURFACE_BUCKETS + 1)
     const x0 = Math.max(0, Math.floor(spriteCenter - spriteRadius))
@@ -657,8 +657,8 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
   }
 
   const rebuild = () => {
-    cssW = window.innerWidth
-    cssH = window.innerHeight
+    cssW = document.documentElement.clientWidth || window.innerWidth
+    cssH = document.documentElement.clientHeight || window.innerHeight
     scale = Math.min(Math.max(1, window.devicePixelRatio || 1), Math.sqrt(MAX_BUFFER_PIXELS / Math.max(1, cssW * cssH)))
     w = Math.max(1, Math.round(cssW * scale))
     h = Math.max(1, Math.round(cssH * scale))
@@ -973,7 +973,9 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
     if (resizeTimer !== null) window.clearTimeout(resizeTimer)
     resizeTimer = window.setTimeout(() => {
       resizeTimer = null
-      if (window.innerWidth !== cssW || Math.abs(window.innerHeight - cssH) > 120) rebuild()
+      const nextW = document.documentElement.clientWidth || window.innerWidth
+      const nextH = document.documentElement.clientHeight || window.innerHeight
+      if (nextW !== cssW || Math.abs(nextH - cssH) > 120) rebuild()
     }, 120)
   }
   const onPointerMove = (e) => {

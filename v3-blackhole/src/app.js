@@ -1,5 +1,5 @@
-import { mountLuxuryBlog } from '../../shared/blog-shell.js?v=17'
-import { createBlackHolePlateScene } from './blackhole-engine.js?v=17'
+import { mountLuxuryBlog } from '../../shared/blog-shell.js?v=18'
+import { createBlackHolePlateScene } from './blackhole-engine.js?v=18'
 
 const ESSAYS = [
   {
