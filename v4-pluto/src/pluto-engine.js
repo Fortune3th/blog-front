@@ -47,7 +47,7 @@ const SURFACE_BUCKETS = 90
 const SURFACE_TICK_MS = 1000 / 60
 const SURFACE_PHASE_STEP = 0.025
 const PULSE_SLOTS = 6
-const PULSE_LIFE = 2400
+const PULSE_LIFE = 1350
 const TITLE_TEXT = 'PLUTO'
 
 function hash(v) {
@@ -489,8 +489,8 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
     if (!surfaceImage) return
     const data = surfaceImage.data
     const tick = Math.floor(time / SURFACE_TICK_MS)
-    // Gentle oscillating/slow continuous 3D spin keeping Tombaugh Heart gracefully visible
-    const spin = Math.sin(time * 0.00008) * 0.32
+    // Planar 2D astronomical plate: keep Tombaugh Heart crisp and stationary
+    const spin = 0
     if (surfacePaintedPhase < 0 || Math.abs(phase - surfacePaintedPhase) > SURFACE_PHASE_STEP) {
       if (animate) surfaceTick = tick
       for (let k = 0; k < SURFACE_BUCKETS; k++) paintBucket(data, k, surfaceTick, spin)
@@ -542,22 +542,20 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
     }
   }
 
-  // Real 3D Tilted Binary Orbit for Charon (with front/back occlusion behind Pluto!)
+  // Clean planar companion orbit for Charon (no 3D perspective wobble, no MENU spin!)
   const drawCharon = (data, dt, dim) => {
     if (currentMode !== 'home') return
-    if (dt > 0) charonAngle += 0.000095 * dt * (1 + excited * 0.35)
+    if (dt > 0) charonAngle += 0.000085 * dt
     const ang = charonAngle
     const orbitR = or * 1.95
     const eu = Math.cos(ang) * orbitR
     const ev = Math.sin(ang) * orbitR * 0.42
-    // Tilted 3D binary plane
     const cosO = Math.cos(-0.42)
     const sinO = Math.sin(-0.42)
-    const cx = ox + eu * cosO - ev * sinO + camX * 6 * scale
-    const cy = oy + eu * sinO + ev * cosO + camY * 5 * scale
+    const cx = ox + eu * cosO - ev * sinO
+    const cy = oy + eu * sinO + ev * cosO
     const inFront = Math.sin(ang) >= 0
-    // Perspective size breathing as Charon swings closer/farther in 3D!
-    const cr = Math.round((11 + Math.sin(ang) * 3.2) * scale)
+    const cr = Math.round(10.5 * scale)
     if (cx < -cr || cy < -cr || cx > w + cr || cy > h + cr) return
 
     for (let dy = -cr; dy <= cr; dy++) {
@@ -725,8 +723,7 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
     const soft = 26 * scale
     const softSq = soft * soft
     const coreR = 16 * scale
-    const relaxScale = 44 * scale
-    const boost = 1 + excited * 2.5
+    const relaxScale = 130 * scale
     let hitMass = 0
 
     let activePulses = 0
@@ -735,8 +732,8 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
       if (age < 0 || age > PULSE_LIFE) continue
       actPX[activePulses] = pulseX[r]
       actPY[activePulses] = pulseY[r]
-      actPR[activePulses] = (6 + age * 0.22) * scale
-      actPAmp[activePulses] = Math.exp(-age / 940)
+      actPR[activePulses] = (6 + age * 0.26) * scale
+      actPAmp[activePulses] = Math.exp(-age / 520)
       activePulses++
     }
 
@@ -751,11 +748,11 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
     updateSurface(time, dt > 0)
     data.fill(0)
 
-    // 3D depth-parallax starfield
+    // Planar 2D starfield
     for (let i = 0; i < starCount; i++) {
       const z = starZ[i]
-      const sx = (starX[i] + camX * 26 * scale * z + w) % w
-      const sy = (starY[i] + camY * 22 * scale * z - scroll * 95 * scale * z + h * 4) % h
+      const sx = starX[i]
+      const sy = (starY[i] - scroll * 60 * scale + h * 4) % h
       const dx = sx - ox
       const dy = sy - oy
       if (dx * dx + dy * dy < or * or * 1.03) continue
@@ -763,13 +760,13 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
       plot(data, w, h, sx, sy, palette.star, pulse * pulse * (0.35 + 0.45 * z))
     }
 
-    // Real 3D Charon companion orbit
+    // Planar Charon companion orbit
     drawCharon(data, dt, dim)
 
-    // Escaping blue nitrogen atmospheric solar-wind plume
+    // Escaping blue nitrogen atmospheric solar-wind plume (no MENU spin boost)
     for (let i = 0; i < plumeCount; i++) {
       if (dt > 0) {
-        plumeDist[i] += plumeSpeed[i] * dt * boost
+        plumeDist[i] += plumeSpeed[i] * dt
         plumeLife[i] += plumeRate[i] * dt
         if (plumeLife[i] >= 1) respawnPlume(i, time, false)
       }
@@ -783,14 +780,14 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
       plot(data, w, h, px, py, col, Math.sin(plumeLife[i] * Math.PI) * 0.62 * dim)
     }
 
-    // 5,400 Momentum Kuiper Ice Dust Particles
-    const drag = Math.pow(0.966, step || 1)
-    const baseRestoreK = 0.0108 * step
+    // 5,400 Momentum Kuiper Ice Dust Particles (snappy recovery, no MENU spin boost)
+    const drag = Math.pow(0.895, step || 1)
+    const baseRestoreK = 0.042 * step
     const pulseBand = 30 * scale
     const spread = Math.min(1.8, (240 * scale) / Math.max(1, or))
 
     for (let i = 0; i < dustCount; i++) {
-      if (dt > 0) dustTheta[i] += dustSpeed[i] * dt * boost
+      if (dt > 0) dustTheta[i] += dustSpeed[i] * dt
       const r = or * (1.03 + dustFrac[i] * spread)
       const homeX = ox + Math.cos(dustTheta[i]) * r
       const homeY = oy + Math.sin(dustTheta[i]) * r - scrollVel * 14 * scale
@@ -898,9 +895,9 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
       tint: palette.light ? '#5c82ac' : '#8ec6f8',
     }
 
-    // Unified Title particles
-    const titleStiff = 0.026 * step
-    const titleDamp = Math.pow(0.91, step || 1)
+    // Unified Title particles (snappy recovery)
+    const titleStiff = 0.055 * step
+    const titleDamp = Math.pow(0.85, step || 1)
     const titleReachSq = gravReachSq * 0.58
     const titleReach = Math.sqrt(titleReachSq)
     for (let i = 0; i < titleCount; i++) {
@@ -985,8 +982,6 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
   const onPointerMove = (e) => {
     pointerX = e.clientX * scale
     pointerY = e.clientY * scale
-    camTargetX = (e.clientX / Math.max(1, cssW) - 0.5) * -2
-    camTargetY = (e.clientY / Math.max(1, cssH) - 0.5) * -2
   }
   const onPointerDown = (e) => {
     if (frame === null) return

@@ -44,7 +44,7 @@ const TAU = Math.PI * 2
 const BAYER_4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
 
 const PULSE_SLOTS = 6
-const PULSE_LIFE = 2400
+const PULSE_LIFE = 1350
 const SHED_SLOTS = 1200
 const TITLE_TEXT = 'HORIZON'
 
@@ -567,8 +567,7 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
     const soft = 25 * scale
     const softSq = soft * soft
     const coreR = 16 * scale
-    const relaxScale = 44 * scale
-    const boost = 1 + excited * 2.8
+    const relaxScale = 130 * scale
     let hitMass = 0
     let flowAccX = 0
     let flowAccY = 0
@@ -579,8 +578,8 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
       if (age < 0 || age > PULSE_LIFE) continue
       actPX[activePulses] = pulseX[r]
       actPY[activePulses] = pulseY[r]
-      actPR[activePulses] = (6 + age * 0.25) * scale
-      actPAmp[activePulses] = Math.exp(-age / 900)
+      actPR[activePulses] = (6 + age * 0.28) * scale
+      actPAmp[activePulses] = Math.exp(-age / 520)
       activePulses++
     }
 
@@ -594,11 +593,11 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
 
     data.fill(0)
 
-    // 1. 3D Parallax + Live Einstein-Ring Deflected Starfield
+    // 1. Planar 2D Starfield + Einstein-Ring Deflection
     for (let i = 0; i < starCount; i++) {
       const z = starZ[i]
-      let sx = (starX[i] + camX * 26 * scale * z + w) % w
-      let sy = (starY[i] + camY * 22 * scale * z - scroll * 95 * scale * z + h * 4) % h
+      let sx = starX[i]
+      let sy = (starY[i] - scroll * 60 * scale + h * 4) % h
       const dx = sx - ox
       const dy = sy - oy
       const d = Math.hypot(dx, dy)
@@ -612,23 +611,21 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
       plotFn(data, w, h, sx, sy, palette.star, pulse * pulse * (0.38 + 0.48 * z))
     }
 
-    // 2. TRUE 3D CAMERA ROTATION MATRIX AROUND GARGANTUA!
-    // Mouse subtly orbits your 3D view angle above/below and left/right of the accretion disk!
-    const pitch = 0.24 + camY * 0.24 + Math.sin(time * 0.0003) * 0.03 + phase * 0.12
-    const roll = -0.28 + camX * 0.14
+    // 2. Clean Planar 2D Graphic Gargantua Plate (no 3D camera wobble, no MENU spin!)
+    const pitch = 0.24
+    const roll = -0.28
     const cp = Math.cos(pitch)
     const sp = Math.sin(pitch)
     const cr = Math.cos(roll)
     const sr = Math.sin(roll)
-    const fov = 5.2
 
-    const drag = Math.pow(0.965, step || 1)
-    const baseRestoreK = 0.0115 * step
+    const drag = Math.pow(0.895, step || 1)
+    const baseRestoreK = 0.042 * step
     const pulseBand = 32 * scale
     const shadowCutSq = (or * 0.985) * (or * 0.985)
 
     for (let i = 0; i < pCount; i++) {
-      if (dt > 0) pAngle[i] += pSpeed[i] * dt * boost
+      if (dt > 0) pAngle[i] += pSpeed[i] * dt
       const ang = pAngle[i]
       const r = pRad[i]
       const kind = pKind[i]
@@ -672,13 +669,12 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
         isFront = z3 <= 0
       }
 
-      // Apply Gargantua cinematic diagonal roll
+      // Apply Gargantua graphic diagonal roll (orthographic 2D planar projection)
       const xr = x3 * cr - y3 * sr
       const yr = x3 * sr + y3 * cr
-      const persp = fov / (fov + z3)
 
-      const homeX = ox + xr * or * persp
-      const homeY = oy + yr * or * persp - scrollVel * 12 * scale * persp
+      const homeX = ox + xr * or
+      const homeY = oy + yr * or - scrollVel * 12 * scale
 
       // True 3D Event Horizon Occlusion: particles behind the black sphere are swallowed!
       if (!isFront) {
@@ -952,9 +948,9 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
     }
     window.__COSMIC_FIELD__ = cosmicField
 
-    // 4. Unified Title particles
-    const titleStiff = 0.026 * step
-    const titleDamp = Math.pow(0.91, step || 1)
+    // 4. Unified Title particles (snappy recovery)
+    const titleStiff = 0.055 * step
+    const titleDamp = Math.pow(0.85, step || 1)
     const titleReachSq = gravReachSq * 0.58
     const titleReach = Math.sqrt(titleReachSq)
     for (let i = 0; i < titleCount; i++) {
@@ -1039,8 +1035,6 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
   const onPointerMove = (e) => {
     pointerX = e.clientX * scale
     pointerY = e.clientY * scale
-    camTargetX = (e.clientX / Math.max(1, cssW) - 0.5) * -2
-    camTargetY = (e.clientY / Math.max(1, cssH) - 0.5) * -2
   }
   const onPointerDown = (e) => {
     if (frame === null) return
