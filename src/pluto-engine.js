@@ -422,9 +422,9 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
     const salt = Math.imul(gen, 0xc2b2ae35)
     const cosS = Math.cos(spin)
     const sinS = Math.sin(spin)
-    const lx = LIGHT_DAY[0] + (LIGHT_BACK[0] - LIGHT_DAY[0]) * phase
-    const ly = LIGHT_DAY[1] + (LIGHT_BACK[1] - LIGHT_DAY[1]) * phase
-    const lz = LIGHT_DAY[2] + (LIGHT_BACK[2] - LIGHT_DAY[2]) * phase
+    const lx = LIGHT_DAY[0] + (LIGHT_BACK[0] - LIGHT_DAY[0]) * (phase * 0.22)
+    const ly = LIGHT_DAY[1] + (LIGHT_BACK[1] - LIGHT_DAY[1]) * (phase * 0.22)
+    const lz = LIGHT_DAY[2] + (LIGHT_BACK[2] - LIGHT_DAY[2]) * (phase * 0.22)
     const invR = 1 / spriteRadius
     const end = surfaceBucketStart[bucket + 1]
 
@@ -452,10 +452,10 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
       const inCthulhu = !inHeart && geo < 0.44 && ry > 0.08 && rx < 0.35
 
       const lambert = dx * lx + dy * ly + nz * lz
-      const rimScatter = Math.pow(1 - nz, 3.4) * (0.34 + 0.66 * phase)
+      const rimScatter = Math.pow(1 - nz, 3.4) * (0.34 + 0.28 * phase)
       const albedo = inHeart ? 1.0 : inCthulhu ? 0.36 : 0.74 * (0.85 + 0.3 * geo)
       const dayLit = lambert > 0 ? albedo * Math.pow(lambert, 0.68) : 0
-      const b = clamp01(Math.max(dayLit * (1 - phase * 0.88), rimScatter, albedo * 0.09))
+      const b = clamp01(Math.max(dayLit * (1 - phase * 0.16), rimScatter, albedo * 0.12))
 
       const prob = palette.light ? 0.04 + 0.82 * (1 - b) : 0.07 + 0.84 * Math.pow(b, 0.82)
       const roll = hash(Math.imul(texel, 0x9e3779b1) ^ salt)
@@ -468,7 +468,7 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
       const band = roll / prob
       const t = clamp01(b + (band < 0.35 ? 0.2 : band < 0.7 ? 0 : -0.2))
       let col
-      if (rimScatter > dayLit * 0.9 || phase > 0.68) {
+      if (rimScatter > dayLit * 0.92) {
         col = mix(palette.hazeDeep, palette.hazeBright, t)
       } else if (inHeart) {
         col = mix(palette.bone, palette.frost, t)
@@ -742,8 +742,8 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
     const half = (spriteSize * ratio) / 2
     layers.orb.style.transform = `translate(${(ox - half) / scale}px, ${(oy - half) / scale}px) scale(${ratio.toFixed(4)})`
     layers.orb.style.opacity = orbAlpha.toFixed(3)
-    layers.orbFrom.style.opacity = (1 - smoothstep(0.35, 1, phase)).toFixed(3)
-    layers.orbTo.style.opacity = smoothstep(0, 0.75, phase).toFixed(3)
+    layers.orbFrom.style.opacity = '1'
+    layers.orbTo.style.opacity = '0'
 
     updateSurface(time, dt > 0)
     data.fill(0)
