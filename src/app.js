@@ -2,8 +2,8 @@
 // UMBRA / 日蚀与沙海 — Main Application, Orbital Nav, Search & Parallax
 // ============================================================================
 
-import { createEclipseScene } from './eclipse-engine.js?v=15'
-import { mountParticleCursor } from './particle-cursor.js?v=15'
+import { createEclipseScene } from './eclipse-engine.js?v=16'
+import { mountParticleCursor } from './particle-cursor.js?v=16'
 import { mountTypedBios } from './typed-bios.js'
 import { eclipseGlyphSVG, coverArtworkSVG } from './pixel-glyphs.js'
 import { ESSAYS, FIELD_NOTES } from './posts.js'

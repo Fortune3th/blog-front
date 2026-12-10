@@ -154,15 +154,18 @@ function buildDropletOrigins() {
 // 1.6px arrow scanline fill), rendered at integer Math.round(x,y) with per-pixel shimmer
 // and radial outer-pixel trail lag.
 function buildStarOrigins() {
-  const R = 13.8
   const step = 1.45
+  const maxCell = 9 // 9 * 1.45 = 13.05px sharp 4-point tips passing directly through (0, 0)
+  const R = maxCell * step
   const raw = []
-  for (let y = -R; y <= R; y += step) {
-    for (let x = -R; x <= R; x += step) {
+  for (let gy = -maxCell; gy <= maxCell; gy++) {
+    for (let gx = -maxCell; gx <= maxCell; gx++) {
+      const x = gx * step
+      const y = gy * step
       const nx = Math.abs(x) / R
       const ny = Math.abs(y) / R
-      // Slender concave 4-point star (astroid curve |x/R|^0.50 + |y/R|^0.50 <= 1)
-      if (Math.pow(nx, 0.5) + Math.pow(ny, 0.5) <= 1.0) {
+      // Slender concave 4-point star (|x/R|^0.54 + |y/R|^0.54 <= 1.001)
+      if (Math.pow(nx, 0.54) + Math.pow(ny, 0.54) <= 1.001) {
         const dist = Math.hypot(x, y)
         raw.push({ x, y, dist })
       }
