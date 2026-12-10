@@ -102,7 +102,8 @@ function plotOver(data, w, h, x, y, col, alpha) {
   data[idx + 3] = out * 255
 }
 
-// Soft radial ambient corona + pure pitch-black Event Horizon disc (zero hard outer seams!)
+// Soft radial ambient corona (Event Horizon shadow disc is drawn directly in the
+// particle buffer at the exact same (ox, oy) so shadow & photon ring are 100% concentric!)
 function renderAmbientShadow(ctx, size, shadowR, palette, isQuiet) {
   ctx.clearRect(0, 0, size, size)
   const c = size / 2
@@ -110,19 +111,13 @@ function renderAmbientShadow(ctx, size, shadowR, palette, isQuiet) {
   if (!palette.light) {
     // Whisper-soft outer champagne/amber lensing glow
     const g = ctx.createRadialGradient(c, c, shadowR * 0.92, c, c, shadowR * 2.55)
-    g.addColorStop(0, `rgba(${palette.photonWhite[0]},${palette.photonWhite[1]},${palette.photonWhite[2]},${isQuiet ? 0.14 : 0.24})`)
-    g.addColorStop(0.18, `rgba(${palette.champagne[0]},${palette.champagne[1]},${palette.champagne[2]},${isQuiet ? 0.09 : 0.16})`)
-    g.addColorStop(0.55, `rgba(${palette.amber[0]},${palette.amber[1]},${palette.amber[2]},${isQuiet ? 0.03 : 0.06})`)
+    g.addColorStop(0, `rgba(${palette.photonWhite[0]},${palette.photonWhite[1]},${palette.photonWhite[2]},${isQuiet ? 0.14 : 0.22})`)
+    g.addColorStop(0.18, `rgba(${palette.champagne[0]},${palette.champagne[1]},${palette.champagne[2]},${isQuiet ? 0.08 : 0.14})`)
+    g.addColorStop(0.55, `rgba(${palette.amber[0]},${palette.amber[1]},${palette.amber[2]},${isQuiet ? 0.03 : 0.05})`)
     g.addColorStop(1, 'rgba(0,0,0,0)')
     ctx.fillStyle = g
     ctx.fillRect(0, 0, size, size)
   }
-
-  // Crisp pure obsidian Event Horizon shadow sphere
-  ctx.beginPath()
-  ctx.arc(c, c, shadowR * 0.985, 0, TAU)
-  ctx.fillStyle = `rgb(${palette.shadow[0]},${palette.shadow[1]},${palette.shadow[2]})`
-  ctx.fill()
 }
 
 function sceneLayout(w, h, mode) {
@@ -609,6 +604,30 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
       }
       const pulse = 0.48 + 0.52 * Math.sin(time * 0.0012 + starPhase[i] * 7)
       plotFn(data, w, h, sx, sy, palette.star, pulse * pulse * (0.38 + 0.48 * z))
+    }
+
+    // 1b. Paint crisp Event Horizon shadow disc directly in the particle buffer at exact (ox, oy)
+    // so the shadow sphere and photon ring are mathematically 100% concentric on every browser/DPI!
+    const shadowR = or * 0.992
+    const shadowR2 = shadowR * shadowR
+    const sx0 = Math.max(0, Math.floor(ox - shadowR - 1))
+    const sx1 = Math.min(w - 1, Math.ceil(ox + shadowR + 1))
+    const sy0 = Math.max(0, Math.floor(oy - shadowR - 1))
+    const sy1 = Math.min(h - 1, Math.ceil(oy + shadowR + 1))
+    const shCol = palette.shadow
+    for (let sy = sy0; sy <= sy1; sy++) {
+      const dy = sy - oy
+      const dy2 = dy * dy
+      for (let sx = sx0; sx <= sx1; sx++) {
+        const dx = sx - ox
+        if (dx * dx + dy2 <= shadowR2) {
+          const idx = (sy * w + sx) * 4
+          data[idx] = shCol[0]
+          data[idx + 1] = shCol[1]
+          data[idx + 2] = shCol[2]
+          data[idx + 3] = 255
+        }
+      }
     }
 
     // 2. Clean Planar 2D Graphic Gargantua Plate (no 3D camera wobble, no MENU spin!)
