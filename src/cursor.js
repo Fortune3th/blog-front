@@ -465,8 +465,8 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
     const ptrSpd = Math.hypot(ptrVelX, ptrVelY)
     const ramStress = fieldDensity * (0.42 + Math.min(2.2, ptrSpd * 0.095))
     const rawDisrupt = clamp01(Math.max(fieldTidal * 0.92, ramStress) * (1 - hoverBlend * 0.5))
-    // Fast tidal breakup on impact; organic self-gravitating re-condensation after exiting!
-    const dRate = rawDisrupt > disruption ? Math.min(1, 0.26 * fs) : Math.min(1, 0.052 * fs)
+    // Fast tidal breakup on impact; snappy self-gravitating re-condensation (~0.35s) after exiting!
+    const dRate = rawDisrupt > disruption ? Math.min(1, 0.28 * fs) : Math.min(1, 0.16 * fs)
     prevDisrupt = disruption
     disruption += (rawDisrupt - disruption) * dRate
     if (disruption < 0.004) disruption = 0
@@ -603,8 +603,8 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
             p.wx += ptrVelX * 0.52 * freeFactor * fs
             p.wy += ptrVelY * 0.52 * freeFactor * fs
             const curDist = Math.hypot(homeWX - p.wx, homeWY - p.wy)
-            const outerTether = curDist > 34 ? Math.min(0.22, (curDist - 34) * 0.0028) : 0
-            const bindK = Math.min(0.48, (0.052 + outerTether + 0.32 * Math.pow(1 - freeFactor, 2.5)) * fs)
+            const outerTether = curDist > 34 ? Math.min(0.24, (curDist - 34) * 0.0032) : 0
+            const bindK = Math.min(0.52, (0.085 + outerTether + 0.38 * Math.pow(1 - freeFactor, 2.0)) * fs)
             let ax = (homeWX - p.wx) * bindK
             let ay = (homeWY - p.wy) * bindK
 
@@ -726,7 +726,7 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
           capVX[slot] = src.wvx * 0.32 + Math.cos(ang) * spd + gDirX * 0.45 + gTanX * 0.65
           capVY[slot] = src.wvy * 0.32 + Math.sin(ang) * spd + gDirY * 0.45 + gTanY * 0.65
           capLife[slot] = 0
-          capRate[slot] = 1 / (760 + r2 * 980)
+          capRate[slot] = 1 / (380 + r2 * 380)
           capSize[slot] = r1 > 0.65 ? 0.98 : 0.8
           capWarm[slot] = r2 > 0.35 ? 1 : 0
         }
