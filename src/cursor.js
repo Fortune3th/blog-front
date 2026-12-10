@@ -15,7 +15,7 @@
 
 const PARTICLE_COUNT = 128
 const CAPTURED_SLOTS = 140
-const TRAIL_MS = 145
+const TRAIL_MS = 180
 const MASS_TRAIL_MS = 300
 const HISTORY_MS = 320
 const STORAGE_KEY = 'shiyun-cursor-shape-v5'
@@ -149,65 +149,38 @@ function buildDropletOrigins() {
   return out
 }
 
-// 2. Crisp Fine-Pixel Starburst ✦ (integer-snapped 1.5px micro-pixel grid)
-const PIXEL_STEP = 1.5
+// 2. blog44-Style Rasterized Pixel-Matrix Starburst ✦
+// Scans a slender concave 4-point star on a regular 1.45px pixel grid (just like blog44's
+// 1.6px arrow scanline fill), rendered at integer Math.round(x,y) with per-pixel shimmer
+// and radial outer-pixel trail lag.
 function buildStarOrigins() {
-  const out = []
-  const pushCell = (gx, gy, r, zone, alpha, size = PIXEL_STEP) => {
-    out.push({ x: gx * PIXEL_STEP, y: gy * PIXEL_STEP, r, zone, alpha, size })
-  }
-
-  // 5-cell pinpoint pixel core cross at (0,0) and (±1,0),(0,±1)
-  pushCell(0, 0, 0.01, 'core', 1.0, PIXEL_STEP)
-  pushCell(1, 0, 0.04, 'core', 0.88, PIXEL_STEP)
-  pushCell(-1, 0, 0.04, 'core', 0.88, PIXEL_STEP)
-  pushCell(0, 1, 0.04, 'core', 0.88, PIXEL_STEP)
-  pushCell(0, -1, 0.04, 'core', 0.88, PIXEL_STEP)
-
-  // 4 stepped 1-pixel-wide cardinal arms (cells 2..9 -> crisp 13.5px needle arms!)
-  const armCells = 8
-  const dirs = [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-  ]
-  for (let d = 0; d < 4; d++) {
-    const [dx, dy] = dirs[d]
-    for (let s = 2; s <= armCells + 1; s++) {
-      const t = (s - 1) / armCells
-      const alpha = 0.84 * Math.pow(1 - t * 0.86, 1.55)
-      pushCell(dx * s, dy * s, t, t > 0.65 ? 'tip' : 'needle', alpha, t > 0.7 ? 1.25 : PIXEL_STEP)
+  const R = 13.8
+  const step = 1.45
+  const raw = []
+  for (let y = -R; y <= R; y += step) {
+    for (let x = -R; x <= R; x += step) {
+      const nx = Math.abs(x) / R
+      const ny = Math.abs(y) / R
+      // Slender concave 4-point star (astroid curve |x/R|^0.50 + |y/R|^0.50 <= 1)
+      if (Math.pow(nx, 0.5) + Math.pow(ny, 0.5) <= 1.0) {
+        const dist = Math.hypot(x, y)
+        raw.push({ x, y, dist })
+      }
     }
   }
-
-  // 8 crisp diagonal pixel corner sparkles at (±1,±1) and (±2,±2)
-  const diags = [
-    [1, 1],
-    [-1, 1],
-    [1, -1],
-    [-1, -1],
-  ]
-  for (const [dx, dy] of diags) {
-    pushCell(dx, dy, 0.14, 'spur', 0.56, PIXEL_STEP)
-    pushCell(dx * 2, dy * 2, 0.34, 'spur', 0.28, 1.25)
-  }
-
-  // Fill remaining slots up to PARTICLE_COUNT with fine pixel-grid trailing echoes along the star
-  const baseLen = out.length
-  while (out.length < PARTICLE_COUNT) {
-    const src = out[out.length % baseLen]
-    const layer = Math.floor(out.length / baseLen)
-    out.push({
-      x: src.x,
-      y: src.y,
-      r: Math.min(1, src.r + layer * 0.28),
-      zone: 'echo',
-      alpha: src.alpha * (layer === 1 ? 0.34 : 0.16),
-      size: 1.25,
-    })
-  }
-  return out
+  // Sort center-first so indices 0..4 are the pinpoint hotspot anchor cluster
+  raw.sort((a, b) => a.dist - b.dist)
+  return Array.from({ length: PARTICLE_COUNT }, (_, i) => {
+    const pt = raw[Math.min(raw.length - 1, Math.floor((i / PARTICLE_COUNT) * raw.length))]
+    const r = Math.min(1, pt.dist / R)
+    return {
+      x: pt.x,
+      y: pt.y,
+      r,
+      zone: i < 5 ? 'core' : 'pixel',
+      size: i % 9 === 0 ? 1.55 : 1.25,
+    }
+  })
 }
 
 // 3. Slender Orbiting Binary Star ◌
@@ -621,10 +594,8 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
       const fade = Math.sin(clamp01(capLife[i]) * Math.PI)
       ctx.fillStyle = capWarm[i] ? fieldTint : ink
       ctx.globalAlpha = fade * (isLight ? 0.62 : 0.78)
-      const pxSnap = shapeId === 'star' ? Math.round(cx / PIXEL_STEP) * PIXEL_STEP : cx
-      const pySnap = shapeId === 'star' ? Math.round(cy / PIXEL_STEP) * PIXEL_STEP : cy
-      const ps = shapeId === 'star' ? PIXEL_STEP : capSize[i]
-      ctx.fillRect(pxSnap, pySnap, ps, ps)
+      const ps = shapeId === 'star' ? 1.35 : capSize[i]
+      ctx.fillRect(Math.round(cx), Math.round(cy), ps, ps)
     }
 
     if (visible) {
@@ -756,24 +727,12 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
 
         let drawSize = p.size
         if (shapeId === 'star') {
-          drawSize = tgt.size || PIXEL_STEP
-          // Echo pixels only appear subtly while moving (crisp stepped pixel motion trail!)
-          if (tgt.zone === 'echo') {
-            const trailVis = Math.min(1, moveSpeed * 1.4)
-            if (trailVis < 0.06) continue
-            ctx.fillStyle = fieldTint
-            ctx.globalAlpha = (tgt.alpha || 0.25) * trailVis * shimmer * pressOpacity
-          } else if (tgt.zone === 'core') {
-            ctx.fillStyle = hoverBlend > 0.35 ? accent : ink
-            ctx.globalAlpha = Math.min(1, (tgt.alpha || 0.95) * Math.max(0.35, pressOpacity))
-          } else {
-            ctx.fillStyle = hoverBlend > 0.3 && tgt.zone === 'spur' ? accent : tgt.zone === 'tip' ? fieldTint : ink
-            ctx.globalAlpha = Math.min(1, (tgt.alpha || 0.5) * (0.82 + 0.18 * shimmer) * (1 + hoverBlend * 0.24)) * pressOpacity
-          }
-          // Snap strictly to fine 1.5px pixel grid for razor-crisp pixel-art aesthetic!
-          const sx = Math.round(drawX / PIXEL_STEP) * PIXEL_STEP
-          const sy = Math.round(drawY / PIXEL_STEP) * PIXEL_STEP
-          ctx.fillRect(sx, sy, drawSize, drawSize)
+          // Exact blog44 pixel-matrix rendering: integer Math.round(x, y), independent shimmer,
+          // crisp 1.25/1.55px micro-squares, and radial outer-pixel trail lag!
+          drawSize = tgt.size || 1.25
+          ctx.fillStyle = pressed && p.anchor ? accent : ink
+          ctx.globalAlpha = pressed && p.anchor ? 0.6 + shimmer * 0.4 : shimmer * pressOpacity
+          ctx.fillRect(Math.round(drawX), Math.round(drawY), drawSize, drawSize)
           continue
         } else if (shapeId === 'craft') {
           if (freeFactor > 0.32 && (i % 3 === 0 || tgt.zone === 'wing' || tgt.zone === 'thruster')) {
