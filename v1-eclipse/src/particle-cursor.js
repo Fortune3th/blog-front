@@ -18,9 +18,10 @@ const CAPTURED_SLOTS = 140
 const TRAIL_MS = 145
 const MASS_TRAIL_MS = 300
 const HISTORY_MS = 320
-const STORAGE_KEY = 'shiyun-cursor-shape-v3'
+const STORAGE_KEY = 'shiyun-cursor-shape-v4'
 
 export const CURSOR_SHAPES = [
+  { id: 'craft', glyph: '▲', label: '航天器' },
   { id: 'mass', glyph: '·', label: '质点' },
   { id: 'droplet', glyph: '◈', label: '三体水滴' },
   { id: 'star', glyph: '✦', label: '四芒星' },
@@ -45,6 +46,64 @@ function hash(v) {
 function clamp01(x) {
   return x < 0 ? 0 : x > 1 ? 1 : x
 }
+
+// 0. Deep-Space Delta Spacecraft ▲ (sleek hypersonic shuttle-probe with twin ion thrusters)
+// Local coords: nose cone at (0, 0), swept delta hull along -X, twin ion plumes behind stern
+function buildSpacecraftOrigins() {
+  const out = []
+  // 5 pinpoint nose-lock anchor grains right at the leading tip
+  for (let i = 0; i < ANCHOR_OFFSETS.length; i++) {
+    out.push({ x: ANCHOR_OFFSETS[i][0] * 0.6 - 0.5, y: ANCHOR_OFFSETS[i][1] * 0.6, r: 0.03, zone: 'nose' })
+  }
+
+  // Swept hypersonic delta leading edges (44 grains, 22 per wing)
+  const wingSteps = 22
+  for (let k = 1; k <= wingSteps; k++) {
+    const u = k / wingSteps
+    const x = -u * 14.8
+    const y = 0.55 * u + 5.85 * Math.pow(u, 1.24)
+    out.push({ x, y: -y, r: u * 0.72, zone: 'wing' })
+    out.push({ x, y: y, r: u * 0.72, zone: 'wing' })
+  }
+
+  // Twin swept trailing edges curving inward into the stern engine notch (24 grains)
+  const trailSteps = 12
+  for (let k = 1; k <= trailSteps; k++) {
+    const t = k / trailSteps
+    const x = -14.8 + t * 3.1 // sweeps slightly forward from -14.8 to -11.7
+    const y = 6.4 * (1 - t) + 1.55 * t
+    out.push({ x, y: -y, r: 0.74 - t * 0.14, zone: 'tail' })
+    out.push({ x, y: y, r: 0.74 - t * 0.14, zone: 'tail' })
+  }
+
+  // Central dorsal spine & tiny cockpit canopy glint (20 grains)
+  for (let k = 0; k < 12; k++) {
+    const u = (k + 1) / 13
+    const x = -1.8 - u * 10.2
+    out.push({ x, y: 0, r: u * 0.55, zone: u < 0.42 ? 'canopy' : 'spine' })
+  }
+  for (let k = 0; k < 4; k++) {
+    const u = k / 3
+    const x = -3.8 - u * 2.8
+    const y = 0.95 + Math.sin(u * Math.PI) * 0.65
+    out.push({ x, y: -y, r: 0.25, zone: 'canopy' })
+    out.push({ x, y: y, r: 0.25, zone: 'canopy' })
+  }
+
+  // Twin ion-thruster exhaust plumes behind stern nozzles (remaining 35 grains)
+  const remaining = PARTICLE_COUNT - out.length
+  for (let i = 0; i < remaining; i++) {
+    const side = i % 2 === 0 ? -1 : 1
+    const u = Math.pow(hash(i * 23 + 1), 0.85)
+    const x = -12.1 - u * 10.5
+    const nozzleY = side * (1.05 - u * 0.3)
+    const spread = (hash(i * 23 + 2) - 0.5) * (0.8 + u * 2.1)
+    out.push({ x, y: nozzleY + spread, r: 0.65 + u * 0.35, zone: 'thruster', k: u })
+  }
+  return out
+}
+
+const CRAFT_ORIGINS = buildSpacecraftOrigins()
 
 // 1. Three-Body Strong-Interaction Droplet ◈
 function buildDropletOrigins() {
@@ -186,7 +245,7 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
   const saved = localStorage.getItem(STORAGE_KEY)
   let shapeId = CURSOR_SHAPES.some((s) => s.id === (initialShape || saved))
     ? initialShape || saved
-    : 'mass'
+    : 'craft'
 
   let frame = null
   let visible = false
@@ -287,7 +346,7 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
         ptrVelX = ptrVelX * 0.55 + ux * capped * 0.45
         ptrVelY = ptrVelY * 0.55 + uy * capped * 0.45
       }
-      if (dist > 1.8) {
+      if (dist > (shapeId === 'craft' ? 3.2 : 1.8)) {
         targetAngle = Math.atan2(dy, dx)
         moveSpeed = Math.min(1.4, moveSpeed * 0.68 + Math.min(dist, 44) * 0.042)
       }
@@ -349,6 +408,26 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
   }
 
   const targetFor = (i, time, hb) => {
+    if (shapeId === 'craft') {
+      const base = CRAFT_ORIGINS[i]
+      const thrust = Math.min(1.2, moveSpeed)
+      let lx = base.x
+      let ly = base.y
+      if (base.zone === 'thruster') {
+        // Ion plume stretches cleanly when accelerating, whispers softly at idle
+        const plumeLen = 0.42 + thrust * 0.95 + hb * 0.18
+        lx = -12.1 + (base.x + 12.1) * plumeLen
+        ly = base.y * (0.85 + thrust * 0.25)
+      } else {
+        // Subtle aerodynamic tuck when focusing on interactive links
+        const sc = 1 - hb * 0.06
+        lx *= sc
+        ly *= sc
+      }
+      const c = Math.cos(dropletAngle)
+      const s = Math.sin(dropletAngle)
+      return { x: lx * c - ly * s, y: lx * s + ly * c, lag: base.r, zone: base.zone, k: base.k || 0 }
+    }
     if (shapeId === 'mass') {
       const m = MASS_META[i]
       if (m.kind === 'core') return { x: m.x, y: m.y, lag: m.lag, zone: 'core' }
@@ -415,7 +494,8 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
     moveSpeed *= Math.pow(0.89, fs)
     ptrVelX *= Math.pow(0.84, fs)
     ptrVelY *= Math.pow(0.84, fs)
-    dropletAngle += shortestAngleDiff(dropletAngle, targetAngle) * Math.min(1, 0.24 * fs)
+    const turnRate = shapeId === 'craft' ? 0.16 : 0.24
+    dropletAngle += shortestAngleDiff(dropletAngle, targetAngle) * Math.min(1, turnRate * fs)
     pressOpacity += ((pressed ? 0 : 1) - pressOpacity) * (pressed ? 0.06 : 0.095)
     if (!pressed && reform < 1) reform = Math.min(1, reform + 0.08 * fs)
 
@@ -655,7 +735,25 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
         p.ry = drawY
         const shimmer = 0.48 + (Math.sin(time * 0.004 + p.phase) + 1) * 0.22
 
-        if (shapeId === 'mass') {
+        if (shapeId === 'craft') {
+          if (freeFactor > 0.32 && (i % 3 === 0 || tgt.zone === 'wing' || tgt.zone === 'thruster')) {
+            ctx.fillStyle = i % 2 === 0 ? fieldTint : ink
+            ctx.globalAlpha = (0.52 + 0.36 * shimmer) * pressOpacity
+          } else if (tgt.zone === 'thruster') {
+            const fade = Math.pow(1 - tgt.k, 1.4)
+            ctx.fillStyle = moveSpeed > 0.25 ? blueGlow : fieldTint
+            ctx.globalAlpha = Math.min(0.92, (0.14 + Math.min(1, moveSpeed) * 0.78 + hoverBlend * 0.2) * fade * shimmer) * pressOpacity
+          } else if (tgt.zone === 'nose' || tgt.zone === 'canopy') {
+            ctx.fillStyle = p.anchor && disruption > 0.35 ? fieldTint : tgt.zone === 'canopy' && hoverBlend > 0.2 ? blueGlow : ink
+            ctx.globalAlpha = Math.min(1, (0.82 + hoverBlend * 0.18) * pressOpacity)
+          } else if (tgt.zone === 'spine') {
+            ctx.fillStyle = ink
+            ctx.globalAlpha = 0.42 * shimmer * pressOpacity
+          } else {
+            ctx.fillStyle = ink
+            ctx.globalAlpha = (0.76 + hoverBlend * 0.18) * shimmer * pressOpacity
+          }
+        } else if (shapeId === 'mass') {
           if (freeFactor > 0.32 && i % 2 === 0) {
             ctx.fillStyle = fieldTint
             ctx.globalAlpha = (0.5 + 0.34 * shimmer) * pressOpacity
