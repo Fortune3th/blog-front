@@ -15,8 +15,8 @@ const PALETTES = {
     pewter: [134, 126, 120],
     bone: [208, 202, 194],
     frost: [240, 242, 246],
-    hazeBright: [164, 210, 248],
-    hazeDeep: [66, 104, 152],
+    hazeBright: [188, 206, 224],
+    hazeDeep: [104, 124, 148],
     star: [214, 220, 232],
     ink: [240, 240, 236],
   },
@@ -28,8 +28,8 @@ const PALETTES = {
     pewter: [108, 104, 100],
     bone: [176, 172, 166],
     frost: [228, 230, 234],
-    hazeBright: [44, 82, 122],
-    hazeDeep: [128, 154, 182],
+    hazeBright: [96, 118, 142],
+    hazeDeep: [156, 168, 182],
     star: [96, 102, 112],
     ink: [24, 26, 30],
   },
@@ -777,7 +777,7 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
       const py = oy + Math.sin(plumeAng[i]) * r + drift * 0.52
       if (px < -2 || py < -2 || px > w + 2 || py > h + 2) continue
       const col = plumeLife[i] < 0.42 ? palette.hazeBright : palette.hazeDeep
-      plot(data, w, h, px, py, col, Math.sin(plumeLife[i] * Math.PI) * 0.62 * dim)
+      plot(data, w, h, px, py, col, Math.sin(plumeLife[i] * Math.PI) * 0.36 * dim)
     }
 
     // 5,400 Momentum Kuiper Ice Dust Particles (snappy recovery, no MENU spin boost)
@@ -874,7 +874,7 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
       if (px < -2 || py < -2 || px > w + 2 || py > h + 2) continue
       const fade = Math.pow(clamp01(1 - dustFrac[i]), 1.6)
       const col = dustFrac[i] < 0.3 ? palette.hazeBright : palette.frost
-      plot(data, w, h, px, py, col, fade * (0.46 + excited * 0.44) * dim)
+      plot(data, w, h, px, py, col, fade * (0.32 + excited * 0.22) * dim)
     }
 
     // Pluto's dwarf-planet gravity is too weak to tidally strip/shatter the cursor

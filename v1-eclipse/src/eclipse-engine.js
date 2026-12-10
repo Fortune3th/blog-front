@@ -12,9 +12,9 @@ const PALETTES = {
     light: false,
     bg: [9, 8, 10],
     umbra: [8, 7, 10],
-    coronaHot: [255, 241, 212],
-    coronaGold: [232, 176, 92],
-    coronaDust: [132, 86, 52],
+    coronaHot: [244, 236, 222],
+    coronaGold: [224, 204, 170],
+    coronaDust: [148, 130, 108],
     ink: [238, 229, 214],
     star: [198, 188, 170],
     dune: [14, 12, 13],
@@ -24,9 +24,9 @@ const PALETTES = {
     light: true,
     bg: [244, 241, 234],
     umbra: [24, 22, 20],
-    coronaHot: [176, 92, 32],
-    coronaGold: [146, 94, 48],
-    coronaDust: [182, 166, 144],
+    coronaHot: [168, 128, 92],
+    coronaGold: [162, 140, 114],
+    coronaDust: [188, 178, 162],
     ink: [26, 24, 21],
     star: [128, 118, 104],
     dune: [232, 226, 214],
@@ -954,7 +954,7 @@ export function createEclipseScene({
         }
       }
       const col = dustFrac[i] < 0.24 ? palette.coronaGold : palette.ink
-      plot(data, width, height, px, py, col, alpha * (0.58 + excited * 0.42))
+      plot(data, width, height, px, py, col, alpha * (0.42 + excited * 0.24))
     }
 
     // Coronal prominence embers drifting off the sunlit rim
@@ -970,7 +970,7 @@ export function createEclipseScene({
       const py = oy + Math.sin(emberAngle[i]) * r
       if (duneDepth(px, py) > 0) continue
       const col = emberLife[i] < 0.45 ? palette.coronaHot : palette.coronaGold
-      plot(data, width, height, px, py, col, Math.sin(emberLife[i] * Math.PI) * 0.78 * dim)
+      plot(data, width, height, px, py, col, Math.sin(emberLife[i] * Math.PI) * 0.48 * dim)
     }
 
     // Bayer-dithered title grains resting in the diagonal dune plane
