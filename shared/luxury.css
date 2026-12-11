@@ -192,6 +192,10 @@ a {
   cursor: pointer;
 }
 
+.orb-nav-trigger:focus-visible {
+  outline: none;
+}
+
 .orb-nav-hint {
   position: absolute;
   left: 50%;

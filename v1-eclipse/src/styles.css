@@ -130,6 +130,10 @@ a {
   --spread: 1;
 }
 
+.eclipse-nav-trigger:focus-visible {
+  outline: none;
+}
+
 .eclipse-nav-trigger {
   position: absolute;
   inset: 0;
