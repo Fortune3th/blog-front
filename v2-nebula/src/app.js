@@ -1,5 +1,5 @@
-import { mountLuxuryBlog } from '../../shared/blog-shell.js?v=18'
-import { createNebulaPlateScene } from './nebula-engine.js?v=18'
+import { mountLuxuryBlog } from '../../shared/blog-shell.js?v=20'
+import { createNebulaPlateScene } from './nebula-engine.js?v=20'
 
 const ESSAYS = [
   {
