@@ -508,7 +508,7 @@ export function createPlutoPlateScene({ layers, host, orbHost, theme = 'dark', m
     for (let i = 0; i < dustCount; i++) {
       dustTheta[i] = hash(i * 5 + 1) * TAU
       dustFrac[i] = Math.pow(hash(i * 5 + 2), 2.0)
-      dustSpeed[i] = 0.000065 * (0.7 + 0.6 * hash(i * 5 + 3))
+      dustSpeed[i] = 0.000038 * (0.7 + 0.6 * hash(i * 5 + 3))
       dustPhase[i] = hash(i * 11) * TAU
     }
 

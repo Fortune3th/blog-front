@@ -438,8 +438,8 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
       p.vy = 0
       if (p.anchor) continue
       const d = Math.hypot(p.x, p.y) || 1
-      p.vx = (p.x / d) * (3.2 + hash((p.phase * 100) | 0) * 2.2)
-      p.vy = (p.y / d) * (3.2 + hash((p.phase * 130) | 0) * 2.2)
+      p.vx = (p.x / d) * (1.4 + hash((p.phase * 100) | 0) * 1.1)
+      p.vy = (p.y / d) * (1.4 + hash((p.phase * 130) | 0) * 1.1)
     }
   }
 
@@ -645,18 +645,17 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
       let vx = capVX[i]
       let vy = capVY[i]
 
-      // Real Newtonian pull + orbital swirl around the celestial center of mass!
+      // Slow time-dilated Newtonian drift around the Black Hole gravity well
       const gdx = fieldCX - cx
       const gdy = fieldCY - cy
       const gd2 = gdx * gdx + gdy * gdy
       const gd = Math.sqrt(gd2) || 1
       const soft = fieldR * 0.35
-      const gPull = ((fieldR * 2.2) / (gd2 + soft * soft)) * gd * 0.28 * fs
+      const gPull = ((fieldR * 2.2) / (gd2 + soft * soft)) * gd * 0.068 * fs
       const gx = gdx / gd
       const gy = gdy / gd
-      // Inward gravity + tangential orbital capture
-      vx = (vx + (gx * gPull - gy * gPull * 0.65 * fieldSpin) + flowX * 0.025 * fs) * capDrag
-      vy = (vy + (gy * gPull + gx * gPull * 0.65 * fieldSpin) + flowY * 0.025 * fs) * capDrag
+      vx = (vx + (gx * gPull - gy * gPull * 0.55 * fieldSpin) + flowX * 0.01 * fs) * capDrag
+      vy = (vy + (gy * gPull + gx * gPull * 0.55 * fieldSpin) + flowY * 0.01 * fs) * capDrag
 
       cx += vx * fs
       cy += vy * fs
@@ -890,8 +889,8 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
       const isBlackHole = Boolean((field && field.kind === 'blackhole') || (bh && bh.r > 0))
       const bhEmit = isBlackHole ? Math.max(fieldTidal, fieldDensity * 0.85) : 0
       if (bhEmit > 0.12 && !pressed) {
-        capCarry += bhEmit * (0.95 + Math.min(2.6, ptrSpd * 0.12)) * fs
-        const spawnN = Math.min(8, Math.floor(capCarry))
+        capCarry += bhEmit * (0.42 + Math.min(1.1, ptrSpd * 0.05)) * fs
+        const spawnN = Math.min(4, Math.floor(capCarry))
         capCarry -= spawnN
         for (let s = 0; s < spawnN; s++) {
           const srcIdx = 4 + (((time * 13 + s * 29 + capNext * 17) | 0) % (PARTICLE_COUNT - 4))
@@ -902,14 +901,14 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
           const r1 = hash((slot * 977 + (time | 0) * 19 + s * 37) >>> 0)
           const r2 = hash((slot * 1453 + (time | 0) * 23 + s * 53) >>> 0)
           const ang = r1 * Math.PI * 2
-          const spd = 0.65 + r2 * 2.15
+          const spd = 0.16 + r2 * 0.48
 
           capX[slot] = src.wx + (r1 - 0.5) * 3
           capY[slot] = src.wy + (r2 - 0.5) * 3
-          capVX[slot] = ptrVelX * 0.18 + Math.cos(ang) * spd + gDirX * 0.75 + gTanX * 0.9
-          capVY[slot] = ptrVelY * 0.18 + Math.sin(ang) * spd + gDirY * 0.75 + gTanY * 0.9
+          capVX[slot] = ptrVelX * 0.05 + Math.cos(ang) * spd + gDirX * 0.18 + gTanX * 0.22
+          capVY[slot] = ptrVelY * 0.05 + Math.sin(ang) * spd + gDirY * 0.18 + gTanY * 0.22
           capLife[slot] = 0
-          capRate[slot] = 1 / (460 + r2 * 440)
+          capRate[slot] = 1 / (1250 + r2 * 1050)
           capSize[slot] = r1 > 0.62 ? 0.96 : 0.76
           capWarm[slot] = r2 > 0.3 ? 1 : 0
         }
