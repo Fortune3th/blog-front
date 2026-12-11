@@ -1,5 +1,5 @@
-import { mountLuxuryBlog } from './blog-shell.js?v=18'
-import { createPlutoPlateScene } from './pluto-engine.js?v=19'
+import { mountLuxuryBlog } from './blog-shell.js?v=20'
+import { createPlutoPlateScene } from './pluto-engine.js?v=20'
 
 const ESSAYS = [
   {
