@@ -36,8 +36,8 @@ const PALETTES = {
 
 const MAX_BUFFER_PIXELS = 1_450_000
 const MAX_TITLE_PARTICLES = 24_000
-const GRAV_RADIUS = 192
-const SHOCK_RADIUS = 128
+const GRAV_RADIUS = 135
+const SHOCK_RADIUS = 95
 const SENSE_RADIUS = 54
 const TAU = Math.PI * 2
 const BAYER_4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
@@ -393,7 +393,7 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
       let angOut = 0
       let zone = 2
       let bright = 0.5
-      let spin = 0.000038
+      let spin = 0.00001
 
       if (pick < 0.17) {
         // --- 3D Luminous Hollow Interior Cavity (Cobalt core -> Emerald-teal 3D tunnel) ---
@@ -406,7 +406,7 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
         angOut = ang
         zone = rad < 0.44 ? 0 : 1
         bright = 0.22 + 0.36 * (rad / 0.78)
-        spin = -0.000028 * (0.6 + u4 * 0.8)
+        spin = -0.000008 * (0.6 + u4 * 0.8)
       } else if (pick < 0.32) {
         // --- 36 3D Radial Cometary Pillars (JWST globules pointing toward central White Dwarf!) ---
         const pillarIdx = Math.floor(u1 * 36)
@@ -421,7 +421,7 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
         angOut = ang
         zone = normR < 0.78 ? 1 : normR < 0.98 ? 3 : 2
         bright = (1 - (normR - 0.66) / 0.5) * 0.85
-        spin = 0.000034 * (0.75 + u4 * 0.5)
+        spin = 0.000009 * (0.75 + u4 * 0.5)
       } else if (pick < 0.81) {
         // --- 3D Sculpted Prolate Barrel-Torus Shell (near mouth + waist + far mouth!) ---
         const k = (hash(i * 11 + 6) * knotCount) | 0
@@ -451,7 +451,7 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
           zone = 4
           bright = 0.38 + u4 * 0.42
         }
-        spin = 0.000038 * (0.7 + u2 * 0.6)
+        spin = 0.00001 * (0.7 + u2 * 0.6)
       } else {
         // --- 3D Radial Outer Halo Spikes & Bipolar Plumes ---
         const rayIdx = Math.floor(u1 * 28)
@@ -466,7 +466,7 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
         angOut = ang
         zone = normR < 1.32 && u2 > 0.4 ? 4 : 5
         bright = (1 - Math.min(1, (normR - 1.04) / 1.05)) * 0.5
-        spin = 0.000022 * (0.6 + u4 * 0.8)
+        spin = 0.000006 * (0.6 + u4 * 0.8)
       }
 
       pX3[i] = x3
@@ -696,10 +696,9 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
     plotFn(data, w, h, ox, oy - 1, palette.cavityTeal, wd * 0.7 * dim)
 
     // TRUE STEREOSCOPIC 3D CAMERA MATRIX FOR THE M57 PROLATE BARREL!
-    // Strong perspective (fov=2.35) + oblique 3D tilt separates near mouth & far mouth clearly;
-    // ZERO boost/rotation when MENU expands!
-    const yaw = 0.36 + camX * 0.54 + Math.sin(time * 0.00036) * 0.13 + phase * 0.32
-    const pitch = -0.38 + camY * 0.44 + Math.cos(time * 0.00029) * 0.1
+    // Slow, meditative cosmic drift matching Eclipse & Pluto; ZERO boost/rotation when MENU expands!
+    const yaw = 0.36 + camX * 0.48 + Math.sin(time * 0.00012) * 0.08 + phase * 0.32
+    const pitch = -0.38 + camY * 0.38 + Math.cos(time * 0.000095) * 0.06
     const roll = -0.28
     const cy = Math.cos(yaw)
     const sy = Math.sin(yaw)
@@ -709,14 +708,14 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
     const sr = Math.sin(roll)
     const fov = 2.35 // Strong 3D perspective lens: front rim ~1.45x larger than rear rim!
 
-    const drag = Math.pow(0.895, step || 1)
-    const baseRestoreK = 0.042 * step
+    const drag = Math.pow(0.88, step || 1)
+    const baseRestoreK = 0.048 * step
     const pulseBand = 32 * scale
     const radScale = or * breathe
 
-    const tMorph1 = time * 0.00052
-    const tMorph2 = time * 0.00034
-    const tMorph3 = time * 0.00078
+    const tMorph1 = time * 0.00018
+    const tMorph2 = time * 0.00012
+    const tMorph3 = time * 0.00025
 
     for (let i = 0; i < cloudCount; i++) {
       // Gentle constant differential drift in the 3D barrel's X-Y plane (never accelerated by MENU!)
@@ -795,36 +794,13 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
                 flowAccY += (px - ox) * 0.0045 * sw2
               }
 
-              // 1. Plummer Gravitational Attraction + Angular-Momentum Accretion Vortex
+              // Whisper-subtle Plummer gravitational lean (only noticeable on close inspection!)
               const plummer = (d * soft) / (d2 + softSq)
-              const corePush = d < coreR ? (1 - d / coreR) * 0.68 : 0
-              const gPull = (plummer * 1.48 - corePush) * f2 * gravWeight * scale
-              const gSwirl = plummer * 0.74 * f2 * (0.55 + 0.45 * gravWeight) * scale
-              vx += (nx * gPull - ny * gSwirl) * step
-              vy += (ny * gPull + nx * gSwirl) * step
-
-              // 2. Hyperbolic Slingshot & Bow-Shock Dispersion when plunging through the galaxy!
-              if (impactRegime > 0.01 && d < shockReach) {
-                const sf = 1 - d / shockReach
-                const s2 = sf * sf
-                const rx = -gx
-                const ry = -gy
-                const along = rx * ptrUX + ry * ptrUY
-                const perp = rx * -ptrUY + ry * ptrUX
-                const latSign = Math.abs(perp) > 3 * scale ? (perp > 0 ? 1 : -1) : Math.sin(pPhase[i]) >= 0 ? 1 : -1
-                const turb = 0.62 + 0.76 * Math.sin(pPhase[i] * 3.7)
-                const shockPwr = Math.min(5.4, uSpeed * 0.24) * impactRegime * s2 * turb * scale
-
-                if (along < -26 * scale) {
-                  // Trailing Chandrasekhar gravitational wake convergence + forward drag
-                  vx += (-ptrUY * -latSign * 0.32 + ptrUX * 0.52 - nx * 0.28) * shockPwr * step
-                  vy += (ptrUX * -latSign * 0.32 + ptrUY * 0.52 - ny * 0.28) * shockPwr * step
-                } else {
-                  // Bow-shock & hyperbolic slingshot cleaving the nebula open into feathery streamers!
-                  vx += (-nx * 0.72 + -ptrUY * latSign * 0.82 + ptrUX * 0.3) * shockPwr * step
-                  vy += (-ny * 0.72 + ptrUX * latSign * 0.82 + ptrUY * 0.3) * shockPwr * step
-                }
-              }
+              const corePush = d < coreR ? (1 - d / coreR) * 0.08 : 0
+              const gPull = (plummer * 0.22 - corePush) * f2 * scale
+              const gSwirl = plummer * 0.09 * f2 * scale
+              vx += (nx * gPull - ny * gSwirl + ptrVX * 0.012 * f2) * step
+              vy += (ny * gPull + nx * gSwirl + ptrVY * 0.012 * f2) * step
             }
           }
         }
@@ -864,7 +840,7 @@ export function createNebulaPlateScene({ layers, host, orbHost, theme = 'dark', 
       // 3) Near-field perspective kernel bloom (z2 < -0.26 pops forward as luminous 2px star-knots!)
       const nearness = clamp01((0.75 - z2) / 1.55)
       const depthShade = 0.34 + nearness * nearness * 0.94
-      const twinkle = 0.74 + 0.26 * Math.sin(time * 0.0022 + pPhase[i])
+      const twinkle = 0.76 + 0.24 * Math.sin(time * 0.0011 + pPhase[i])
       const kinetic = clamp01(Math.hypot(vx, vy) * 0.22)
       const isRearVeiled = z2 > 0.28 && (z === 2 || z === 3) && (i & 3) === 0
       const col =
