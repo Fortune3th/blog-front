@@ -18,14 +18,14 @@ const CAPTURED_SLOTS = 140
 const TRAIL_MS = 145
 const MASS_TRAIL_MS = 300
 const HISTORY_MS = 320
-const STORAGE_KEY = 'shiyun-cursor-shape-v5'
+const STORAGE_KEY = 'shiyun-cursor-shape-v6'
 
 export const CURSOR_SHAPES = [
+  { id: 'binary', glyph: '◌', label: '星轨双星' },
   { id: 'star', glyph: '✦', label: '极细星芒' },
   { id: 'craft', glyph: '▲', label: '航天器' },
   { id: 'mass', glyph: '·', label: '质点' },
   { id: 'droplet', glyph: '◈', label: '三体水滴' },
-  { id: 'binary', glyph: '◌', label: '星轨双星' },
 ]
 
 const ANCHOR_OFFSETS = [
@@ -270,7 +270,7 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
   const saved = localStorage.getItem(STORAGE_KEY)
   let shapeId = CURSOR_SHAPES.some((s) => s.id === (initialShape || saved))
     ? initialShape || saved
-    : 'star'
+    : 'binary'
 
   let frame = null
   let visible = false
