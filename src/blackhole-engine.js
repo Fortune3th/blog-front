@@ -353,7 +353,7 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
         pKind[i] = 1
         pRad[i] = 1.005 + Math.pow(u1, 2.4) * 0.085
         pAngle[i] = u2 * TAU
-        pSpeed[i] = 0.00085 * (0.8 + 0.4 * u3)
+        pSpeed[i] = 0.00016 * (0.8 + 0.4 * u3)
         pY3[i] = (u4 - 0.5) * 0.06
         pBright[i] = 0.65 + 0.35 * (1 - u1)
       } else if (pick < 0.72) {
@@ -367,7 +367,7 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
         pRad[i] = rad
         pAngle[i] = arm + spiralOffset + scatter
         // Kepler's 3rd law: inner plasma whips fast, outer glides majestically
-        pSpeed[i] = (0.00072 / Math.pow(rad, 1.45)) * (0.85 + 0.3 * u3)
+        pSpeed[i] = (0.00015 / Math.pow(rad, 1.45)) * (0.85 + 0.3 * u3)
         // Disk flares gently in 3D vertical thickness further from shadow
         pY3[i] = (hash(i * 11 + 6) - 0.5) * (0.03 + (rad - 1.08) * 0.045)
         pBright[i] = Math.exp(-Math.max(0, rad - 1.2) * 0.55) * (0.48 + 0.52 * u4)
@@ -377,7 +377,7 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
         const rad = 1.04 + Math.pow(u1, 1.85) * 0.92
         pRad[i] = rad
         pAngle[i] = u2 * TAU
-        pSpeed[i] = (0.00066 / Math.pow(rad, 1.35)) * (0.85 + 0.3 * u3)
+        pSpeed[i] = (0.00014 / Math.pow(rad, 1.35)) * (0.85 + 0.3 * u3)
         pY3[i] = (u4 - 0.5) * 0.14
         pBright[i] = Math.exp(-(rad - 1.04) * 1.35) * (0.52 + 0.45 * u3)
       } else if (pick < 0.94) {
@@ -386,7 +386,7 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
         const rad = 1.03 + Math.pow(u1, 1.9) * 0.62
         pRad[i] = rad
         pAngle[i] = u2 * TAU
-        pSpeed[i] = (0.00062 / Math.pow(rad, 1.35)) * (0.85 + 0.3 * u3)
+        pSpeed[i] = (0.00013 / Math.pow(rad, 1.35)) * (0.85 + 0.3 * u3)
         pY3[i] = (u4 - 0.5) * 0.11
         pBright[i] = Math.exp(-(rad - 1.03) * 1.75) * (0.38 + 0.35 * u3)
       } else {
@@ -395,7 +395,7 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
         const rad = 1.25 + Math.pow(u1, 1.4) * 2.4
         pRad[i] = rad
         pAngle[i] = u2 * TAU
-        pSpeed[i] = 0.00018 / Math.pow(rad, 1.1)
+        pSpeed[i] = 0.000055 / Math.pow(rad, 1.1)
         pY3[i] = (u3 + u4 - 1) * rad * 0.62
         pBright[i] = 0.18 + 0.24 * (1 - u1)
       }
@@ -808,7 +808,7 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
       }
 
       const depthShade = clamp01(0.65 + (0.6 - z3) * 0.28)
-      const twinkle = 0.74 + 0.26 * Math.sin(time * 0.0024 + pPhase[i])
+      const twinkle = 0.78 + 0.22 * Math.sin(time * 0.0011 + pPhase[i])
       const alpha = pBright[i] * depthShade * twinkle * (0.58 + 0.56 * doppler) * (1 - quietCooling * 0.4) * (0.78 + excited * 0.25) * dim
       plotFn(data, w, h, px, py, col, alpha)
     }

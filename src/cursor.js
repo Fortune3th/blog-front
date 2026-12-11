@@ -18,9 +18,10 @@ const CAPTURED_SLOTS = 140
 const TRAIL_MS = 145
 const MASS_TRAIL_MS = 300
 const HISTORY_MS = 320
-const STORAGE_KEY = 'shiyun-cursor-shape-v6'
+const STORAGE_KEY = 'shiyun-cursor-shape-v7'
 
 export const CURSOR_SHAPES = [
+  { id: 'arrow', glyph: '↖', label: '细像素指针' },
   { id: 'binary', glyph: '◌', label: '星轨双星' },
   { id: 'star', glyph: '✦', label: '极细星芒' },
   { id: 'craft', glyph: '▲', label: '航天器' },
@@ -46,6 +47,50 @@ function hash(v) {
 function clamp01(x) {
   return x < 0 ? 0 : x > 1 ? 1 : x
 }
+
+// Slender Fine-Pixel Standard Pointer Arrow ↖ (blog44-inspired raster scanline fill, sleeker & finer)
+const ARROW_OUTLINE = [
+  [0, 0],
+  [0, 15.6],
+  [3.6, 12.2],
+  [6.1, 18.2],
+  [8.2, 17.3],
+  [5.7, 11.3],
+  [10.8, 11.3],
+]
+function insideArrow(x, y) {
+  let inside = false
+  for (let i = 0, j = ARROW_OUTLINE.length - 1; i < ARROW_OUTLINE.length; j = i++) {
+    const [x1, y1] = ARROW_OUTLINE[i]
+    const [x2, y2] = ARROW_OUTLINE[j]
+    if ((y1 > y) !== (y2 > y) && x < ((x2 - x1) * (y - y1)) / (y2 - y1) + x1) inside = !inside
+  }
+  return inside
+}
+function buildArrowOrigins() {
+  const step = 1.32
+  const raw = []
+  for (let y = 0.2; y <= 18.4; y += step) {
+    for (let x = 0.1; x <= 11.0; x += step) {
+      if (insideArrow(x, y)) raw.push({ x, y, dist: Math.hypot(x, y) })
+    }
+  }
+  // Ensure tip (0,0) and leading edges are crisp
+  raw.unshift({ x: 0, y: 0, dist: 0 })
+  raw.sort((a, b) => a.dist - b.dist)
+  const maxD = 19.5
+  return Array.from({ length: PARTICLE_COUNT }, (_, i) => {
+    const pt = raw[Math.min(raw.length - 1, Math.floor((i / PARTICLE_COUNT) * raw.length))]
+    return {
+      x: pt.x,
+      y: pt.y,
+      r: Math.min(1, pt.dist / maxD),
+      zone: i < 5 ? 'core' : 'pixel',
+      size: i % 9 === 0 ? 1.25 : 1.02,
+    }
+  })
+}
+const ARROW_ORIGINS = buildArrowOrigins()
 
 // 0. Deep-Space Delta Spacecraft ▲ (sleek hypersonic shuttle-probe with twin ion thrusters)
 // Local coords: nose cone at (0, 0), swept delta hull along -X, twin ion plumes behind stern
@@ -270,7 +315,7 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
   const saved = localStorage.getItem(STORAGE_KEY)
   let shapeId = CURSOR_SHAPES.some((s) => s.id === (initialShape || saved))
     ? initialShape || saved
-    : 'binary'
+    : 'arrow'
 
   let frame = null
   let visible = false
@@ -433,6 +478,10 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
   }
 
   const targetFor = (i, time, hb) => {
+    if (shapeId === 'arrow') {
+      const base = ARROW_ORIGINS[i]
+      return { x: base.x, y: base.y, lag: base.r, zone: base.zone, size: base.size }
+    }
     if (shapeId === 'craft') {
       const base = CRAFT_ORIGINS[i]
       const thrust = Math.min(1.2, moveSpeed)
@@ -751,7 +800,13 @@ export function mountFineCursor(canvas, { initialShape, onShapeChange } = {}) {
         const shimmer = 0.48 + (Math.sin(time * 0.004 + p.phase) + 1) * 0.22
 
         let drawSize = p.size
-        if (shapeId === 'star') {
+        if (shapeId === 'arrow') {
+          drawSize = tgt.size || 1.05
+          ctx.fillStyle = pressed && p.anchor ? accent : hoverBlend > 0.35 && i < 12 ? accent : ink
+          ctx.globalAlpha = pressed && p.anchor ? 0.65 + shimmer * 0.35 : (0.58 + 0.42 * shimmer) * pressOpacity
+          ctx.fillRect(Math.round(drawX), Math.round(drawY), drawSize, drawSize)
+          continue
+        } else if (shapeId === 'star') {
           drawSize = tgt.size || 0.68
           if (freeFactor > 0.32 && i % 2 === 0) {
             ctx.fillStyle = fieldTint
