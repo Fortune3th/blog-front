@@ -353,7 +353,7 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
         pKind[i] = 1
         pRad[i] = 1.005 + Math.pow(u1, 2.4) * 0.085
         pAngle[i] = u2 * TAU
-        pSpeed[i] = 0.00016 * (0.8 + 0.4 * u3)
+        pSpeed[i] = 0.000085 * (0.8 + 0.4 * u3)
         pY3[i] = (u4 - 0.5) * 0.06
         pBright[i] = 0.65 + 0.35 * (1 - u1)
       } else if (pick < 0.72) {
@@ -367,7 +367,7 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
         pRad[i] = rad
         pAngle[i] = arm + spiralOffset + scatter
         // Kepler's 3rd law: inner plasma whips fast, outer glides majestically
-        pSpeed[i] = (0.00015 / Math.pow(rad, 1.45)) * (0.85 + 0.3 * u3)
+        pSpeed[i] = (0.00008 / Math.pow(rad, 1.45)) * (0.85 + 0.3 * u3)
         // Disk flares gently in 3D vertical thickness further from shadow
         pY3[i] = (hash(i * 11 + 6) - 0.5) * (0.03 + (rad - 1.08) * 0.045)
         pBright[i] = Math.exp(-Math.max(0, rad - 1.2) * 0.55) * (0.48 + 0.52 * u4)
@@ -377,7 +377,7 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
         const rad = 1.04 + Math.pow(u1, 1.85) * 0.92
         pRad[i] = rad
         pAngle[i] = u2 * TAU
-        pSpeed[i] = (0.00014 / Math.pow(rad, 1.35)) * (0.85 + 0.3 * u3)
+        pSpeed[i] = (0.000075 / Math.pow(rad, 1.35)) * (0.85 + 0.3 * u3)
         pY3[i] = (u4 - 0.5) * 0.14
         pBright[i] = Math.exp(-(rad - 1.04) * 1.35) * (0.52 + 0.45 * u3)
       } else if (pick < 0.94) {
@@ -386,7 +386,7 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
         const rad = 1.03 + Math.pow(u1, 1.9) * 0.62
         pRad[i] = rad
         pAngle[i] = u2 * TAU
-        pSpeed[i] = (0.00013 / Math.pow(rad, 1.35)) * (0.85 + 0.3 * u3)
+        pSpeed[i] = (0.00007 / Math.pow(rad, 1.35)) * (0.85 + 0.3 * u3)
         pY3[i] = (u4 - 0.5) * 0.11
         pBright[i] = Math.exp(-(rad - 1.03) * 1.75) * (0.38 + 0.35 * u3)
       } else {
@@ -395,7 +395,7 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
         const rad = 1.25 + Math.pow(u1, 1.4) * 2.4
         pRad[i] = rad
         pAngle[i] = u2 * TAU
-        pSpeed[i] = 0.000055 / Math.pow(rad, 1.1)
+        pSpeed[i] = 0.00003 / Math.pow(rad, 1.1)
         pY3[i] = (u3 + u4 - 1) * rad * 0.62
         pBright[i] = 0.18 + 0.24 * (1 - u1)
       }
@@ -823,10 +823,10 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
       if (hDist < tidalRadius) {
         const insideHorizon = hDist < or * 1.05
         const proximity = clamp01(1 - hDist / tidalRadius)
-        // Intense matter shedding inside the Event Horizon, gentler Roche-limit stripping outside
-        const emitRate = (insideHorizon ? 14 + ptrSpeed * 0.9 : 2.5 + proximity * 9 + ptrSpeed * 0.45) * step
+        // Calm time-dilated matter shedding inside the Event Horizon & outer Roche limit
+        const emitRate = (insideHorizon ? 5.5 + ptrSpeed * 0.28 : 1.2 + proximity * 3.8 + ptrSpeed * 0.16) * step
         shedCarry += emitRate
-        const countToSpawn = Math.min(28, Math.floor(shedCarry))
+        const countToSpawn = Math.min(12, Math.floor(shedCarry))
         shedCarry -= countToSpawn
 
         const invD = hDist > 0.5 ? 1 / hDist : 0
@@ -844,45 +844,45 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
           const r3 = hash((i * 3571 + (time | 0) * 23 + s * 59) >>> 0)
 
           const jitterAng = r1 * TAU
-          const jitterRad = Math.sqrt(r2) * (insideHorizon ? 8 : 5) * scale
+          const jitterRad = Math.sqrt(r2) * (insideHorizon ? 7 : 4.5) * scale
           shedX[i] = pointerX + Math.cos(jitterAng) * jitterRad
           shedY[i] = pointerY + Math.sin(jitterAng) * jitterRad
           shedLife[i] = 0
 
           if (insideHorizon) {
             if (r3 < 0.42) {
-              // Escaping relativistic matter / Hawking radiation sparks erupting outward across the horizon
+              // Slow time-dilated Hawking radiation sparks drifting gently across the horizon
               shedKind[i] = r3 < 0.16 ? 2 : 1
               const burstAng = Math.atan2(ry, rx) + (r1 - 0.5) * 2.8
-              const spd = (1.6 + r2 * 3.4) * scale
-              shedVX[i] = Math.cos(burstAng) * spd + ptrVX * 0.18
-              shedVY[i] = Math.sin(burstAng) * spd + ptrVY * 0.18
-              shedRate[i] = 1 / (680 + r2 * 950)
+              const spd = (0.34 + r2 * 0.72) * scale
+              shedVX[i] = Math.cos(burstAng) * spd + ptrVX * 0.05
+              shedVY[i] = Math.sin(burstAng) * spd + ptrVY * 0.05
+              shedRate[i] = 1 / (1650 + r2 * 1350)
             } else {
-              // Tidal-stripped matter swirling rapidly around & plunging into the singularity
+              // Slow gravitational infall drifting lazily toward the singularity
               shedKind[i] = 0
-              const tangSpd = (1.8 + r1 * 2.6) * scale
-              const radSpd = (0.35 + r2 * 1.1) * scale
-              shedVX[i] = tx * tangSpd - rx * radSpd + ptrVX * 0.22
-              shedVY[i] = ty * tangSpd - ry * radSpd + ptrVY * 0.22
-              shedRate[i] = 1 / (520 + r2 * 820)
+              const tangSpd = (0.38 + r1 * 0.58) * scale
+              const radSpd = (0.1 + r2 * 0.28) * scale
+              shedVX[i] = tx * tangSpd - rx * radSpd + ptrVX * 0.06
+              shedVY[i] = ty * tangSpd - ry * radSpd + ptrVY * 0.06
+              shedRate[i] = 1 / (1450 + r2 * 1250)
             }
           } else {
-            // Outer Roche limit: matter peels off toward the photon sphere in curved tidal arcs
+            // Outer Roche limit: quiet slow tidal wisps curving toward the photon sphere
             shedKind[i] = r3 < 0.24 ? 1 : 0
-            const tangSpd = (1.1 + r1 * 2.1) * scale
-            const pullSpd = (0.6 + r2 * 1.4) * scale
-            shedVX[i] = tx * tangSpd - rx * pullSpd + ptrVX * 0.25
-            shedVY[i] = ty * tangSpd - ry * pullSpd + ptrVY * 0.25
-            shedRate[i] = 1 / (700 + r2 * 1050)
+            const tangSpd = (0.26 + r1 * 0.46) * scale
+            const pullSpd = (0.14 + r2 * 0.32) * scale
+            shedVX[i] = tx * tangSpd - rx * pullSpd + ptrVX * 0.06
+            shedVY[i] = ty * tangSpd - ry * pullSpd + ptrVY * 0.06
+            shedRate[i] = 1 / (1700 + r2 * 1400)
           }
         }
       }
     }
 
-    // Integrate & render live shed horizon matter particles under real gravity + Kerr swirl!
-    const gravityStrength = or * 0.16 * step
-    const shedDrag = Math.pow(0.985, step || 1)
+    // Integrate & render live shed horizon matter particles in slow time-dilated gravity!
+    const gravityStrength = or * 0.032 * step
+    const shedDrag = Math.pow(0.988, step || 1)
     for (let i = 0; i < SHED_SLOTS; i++) {
       const life = shedLife[i]
       if (life >= 1) continue
@@ -900,20 +900,19 @@ export function createBlackHolePlateScene({ layers, host, orbHost, theme = 'dark
         const gy = gdy / gd
 
         if (kind === 0) {
-          // Strong inward gravity + Kerr tangential frame-dragging swirl
-          const pull = Math.min(2.2 * scale, (gravityStrength * 2.6) / Math.max(or * 0.25, gd))
+          // Gentle slow-motion inward gravity + Kerr tangential drift
+          const pull = Math.min(0.45 * scale, (gravityStrength * 1.4) / Math.max(or * 0.3, gd))
           vx = (vx + (gx * pull - gy * pull * 0.42)) * shedDrag
           vy = (vy + (gy * pull + gx * pull * 0.42)) * shedDrag
-          // Swallowed cleanly when collapsing right into the singularity core
           if (gd < or * 0.14) {
             shedLife[i] = 1
             continue
           }
         } else {
-          // Escaping relativistic ejecta / Hawking sparks curve gracefully under gravity as they decelerate
-          const pull = Math.min(0.85 * scale, (gravityStrength * 0.85) / Math.max(or * 0.45, gd))
-          vx = (vx + gx * pull * 0.45 - gy * pull * 0.55) * Math.pow(0.962, step)
-          vy = (vy + gy * pull * 0.45 + gx * pull * 0.55) * Math.pow(0.962, step)
+          // Slow drifting Hawking sparks curving gently as they decelerate
+          const pull = Math.min(0.22 * scale, (gravityStrength * 0.65) / Math.max(or * 0.45, gd))
+          vx = (vx + gx * pull * 0.45 - gy * pull * 0.55) * Math.pow(0.976, step)
+          vy = (vy + gy * pull * 0.45 + gx * pull * 0.55) * Math.pow(0.976, step)
         }
 
         sx += vx * step
